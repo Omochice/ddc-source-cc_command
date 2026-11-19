@@ -39,8 +39,8 @@ function sorted(items: Item[]): Item[] {
   return [...items].sort((a, b) => a.word.localeCompare(b.word));
 }
 
-async function wordsOf(root: string): Promise<string[]> {
-  return (await collectPluginContents(root, "tools@mkt"))
+async function wordsOf(root: string, entry?: JsonObject): Promise<string[]> {
+  return (await collectPluginContents(root, "tools@mkt", entry))
     .map((item) => item.word).sort();
 }
 
@@ -143,19 +143,11 @@ describe("collectPluginContents", () => {
   });
 
   describe("marketplace entry commands", () => {
-    async function entryWords(
-      root: string,
-      entry: JsonObject,
-    ): Promise<string[]> {
-      return (await collectPluginContents(root, "tools@mkt", entry))
-        .map((item) => item.word).sort();
-    }
-
     it("adds to the default commands directory", async () => {
       await withPlugin(async (root) => {
         await write(join(root, "commands", "hello.md"));
         await write(join(root, "extra", "deploy.md"));
-        expect(await entryWords(root, { commands: "./extra" })).toEqual([
+        expect(await wordsOf(root, { commands: "./extra" })).toEqual([
           "/tools:deploy",
           "/tools:hello",
         ]);
@@ -168,7 +160,7 @@ describe("collectPluginContents", () => {
         await write(join(root, "commands", "default.md"));
         await write(join(root, "custom", "ship.md"));
         await write(join(root, "extra.md"));
-        expect(await entryWords(root, { commands: ["./extra.md"] })).toEqual([
+        expect(await wordsOf(root, { commands: ["./extra.md"] })).toEqual([
           "/tools:extra",
           "/tools:ship",
         ]);
@@ -191,7 +183,7 @@ describe("collectPluginContents", () => {
     it("does not repeat a command the default scan already found", async () => {
       await withPlugin(async (root) => {
         await write(join(root, "commands", "hello.md"));
-        expect(await entryWords(root, { commands: "./commands/" })).toEqual([
+        expect(await wordsOf(root, { commands: "./commands/" })).toEqual([
           "/tools:hello",
         ]);
       });
@@ -200,7 +192,7 @@ describe("collectPluginContents", () => {
     it("ignores paths that escape the plugin directory", async () => {
       await withPlugin(async (root) => {
         await write(join(root, "..", "outside.md"));
-        expect(await entryWords(root, { commands: "../outside.md" }))
+        expect(await wordsOf(root, { commands: "../outside.md" }))
           .toEqual([]);
       });
     });
