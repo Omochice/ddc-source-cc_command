@@ -409,6 +409,36 @@ describe("collectPluginContents", () => {
     });
   });
 
+  describe("marketplace entry with strict set to false", () => {
+    it("offers nothing when it declares components beside plugin.json", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, {});
+        await write(join(root, "commands", "hello.md"));
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        expect(await wordsOf(root, { strict: false, agents: "./agents" }))
+          .toEqual([]);
+      });
+    });
+
+    it("leaves plugin.json in charge when it declares no components", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, {});
+        await write(join(root, "commands", "hello.md"));
+        expect(await wordsOf(root, { strict: false, description: "tools" }))
+          .toEqual(["/tools:hello"]);
+      });
+    });
+
+    it("serves as the manifest without plugin.json", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "commands", "hello.md"));
+        await write(join(root, "extra", "ship.md"));
+        expect(await wordsOf(root, { strict: false, commands: "./extra" }))
+          .toEqual(["/tools:hello", "/tools:ship"]);
+      });
+    });
+  });
+
   describe("skill frontmatter name", () => {
     it("replaces the directory name after the namespace", async () => {
       await withPlugin(async (root) => {

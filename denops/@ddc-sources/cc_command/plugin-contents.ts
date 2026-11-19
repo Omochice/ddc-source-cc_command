@@ -330,6 +330,27 @@ async function skillsIn(
 }
 
 /**
+ * With `strict: false` an entry claims to be the whole manifest, so Claude
+ * Code refuses to load a plugin whose `plugin.json` exists when the entry
+ * declares any component, even one that adds no slash command.
+ */
+function conflictsWithManifest(entry: JsonObject): boolean {
+  if (entry.strict !== false) {
+    return false;
+  }
+  const experimental = isRecord(entry.experimental) ? entry.experimental : {};
+  return [
+    entry.commands,
+    entry.agents,
+    entry.skills,
+    entry.hooks,
+    entry.outputStyles,
+    entry.themes,
+    experimental.themes,
+  ].some(Boolean);
+}
+
+/**
  * Collects the commands and skills one installed plugin provides.
  *
  * Words are namespaced by the `name` in `.claude-plugin/plugin.json`, or by
@@ -349,6 +370,9 @@ export async function collectPluginContents(
 ): Promise<Item[]> {
   const root = resolve(installPath);
   const found = await readManifest(root);
+  if (found != null && conflictsWithManifest(entry)) {
+    return [];
+  }
   const manifest = found ?? {};
   const namespace = typeof manifest.name === "string" && manifest.name !== ""
     ? manifest.name
