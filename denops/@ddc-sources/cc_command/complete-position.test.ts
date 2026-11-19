@@ -34,6 +34,11 @@ describe("findSlashCommandStart", () => {
     expect(findSlashCommandStart("/help world")).toBe(-1);
   });
 
+  it("keeps the slashes inside a directory-qualified skill name", () => {
+    expect(findSlashCommandStart("/apps/web:deploy")).toBe(0);
+    expect(findSlashCommandStart("run /apps/web:de")).toBe(4);
+  });
+
   it("matches the slash nearest to the cursor when multiple are eligible", () => {
     expect(findSlashCommandStart("/foo /bar")).toBe(5);
   });
