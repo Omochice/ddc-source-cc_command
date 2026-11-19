@@ -37,6 +37,11 @@ Managed settings delivered through MDM, the Windows registry, or the
 claude.ai admin console are not read.
 The "commands" and "skills" keys of a plugin's ".claude-plugin/plugin.json"
 are honored.
+So are those of the plugin's entry in ".claude-plugin/marketplace.json" at
+the marketplace's "installLocation" in "plugins/known_marketplaces.json".
+They add to what "plugin.json" declares, or serve as it when it is absent.
+A plugin whose entry sets "strict" to false and declares components while
+"plugin.json" exists is not offered, as claude-code does not load it.
 
 ==============================================================================
 DEPENDENCIES				*ddc-source-cc_command-dependencies*
