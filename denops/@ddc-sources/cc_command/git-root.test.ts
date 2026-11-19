@@ -1,7 +1,7 @@
 import { describe, it } from "jsr:@std/testing@1/bdd";
 import { expect } from "jsr:@std/expect@1";
 import { join } from "jsr:@std/path@1";
-import { canonicalPath, findGitRoot } from "./git-root.ts";
+import { canonicalPath, findCheckout, findGitRoot } from "./git-root.ts";
 
 async function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = await Deno.makeTempDir();
@@ -78,6 +78,39 @@ describe("findGitRoot", () => {
       await Deno.mkdir(sub, { recursive: true });
       await Deno.writeTextFile(join(sub, ".git"), `gitdir: ${moduleDir}\n`);
       expect(await findGitRoot(sub)).toBe(await canonicalPath(sub));
+    });
+  });
+});
+
+describe("findCheckout", () => {
+  it("returns null outside a repository", async () => {
+    await withTempDir(async (tmp) => {
+      expect(await findCheckout(tmp)).toBeNull();
+    });
+  });
+
+  it("reports one root for both sides of a main checkout", async () => {
+    await withTempDir(async (tmp) => {
+      await Deno.mkdir(join(tmp, "repo", ".git"), { recursive: true });
+      await Deno.mkdir(join(tmp, "repo", "a"), { recursive: true });
+      const root = await canonicalPath(join(tmp, "repo"));
+      expect(await findCheckout(join(tmp, "repo", "a"))).toEqual({
+        root,
+        main: root,
+      });
+    });
+  });
+
+  it("separates a worktree nested in its main checkout from that checkout", async () => {
+    await withTempDir(async (tmp) => {
+      const main = join(tmp, "main");
+      const worktree = join(main, ".wt", "feature");
+      await linkWorktree(main, worktree);
+      await Deno.mkdir(join(worktree, "sub"));
+      expect(await findCheckout(join(worktree, "sub"))).toEqual({
+        root: await canonicalPath(worktree),
+        main: await canonicalPath(main),
+      });
     });
   });
 });
