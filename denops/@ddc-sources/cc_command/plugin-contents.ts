@@ -91,18 +91,11 @@ async function commandMapItem(
   return info === "" ? { word } : { word, info };
 }
 
-/**
- * A `commands` key in the manifest replaces the default `commands/` scan
- * instead of adding to it.
- */
-async function pluginCommands(
+async function declaredCommands(
   root: string,
   spec: unknown,
   namespace: string,
 ): Promise<Item[]> {
-  if (!spec) {
-    return collectCommands(join(root, "commands"), [namespace]);
-  }
   if (isCommandMap(spec)) {
     const items = await Promise.all(
       Object.entries(spec).map(([name, entry]) =>
@@ -128,6 +121,20 @@ async function pluginCommands(
     }),
   );
   return groups.flat();
+}
+
+/**
+ * A `commands` key in the manifest replaces the default `commands/` scan
+ * instead of adding to it.
+ */
+function manifestCommands(
+  root: string,
+  spec: unknown,
+  namespace: string,
+): Promise<Item[]> {
+  return spec
+    ? declaredCommands(root, spec, namespace)
+    : collectCommands(join(root, "commands"), [namespace]);
 }
 
 /**
@@ -223,7 +230,7 @@ export async function collectPluginContents(
     ? manifest.name
     : id.split("@")[0];
   const [commands, skills] = await Promise.all([
-    pluginCommands(root, manifest.commands, namespace),
+    manifestCommands(root, manifest.commands, namespace),
     manifestSkillLocations(root, manifest.skills).then((locations) =>
       skillsIn(locations, pluginSkillWord(namespace))
     ),
