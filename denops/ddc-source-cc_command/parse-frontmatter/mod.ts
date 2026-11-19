@@ -10,10 +10,32 @@ export type Frontmatter = {
   description: string;
   /** The `name` a skill declares for its command. */
   name: string;
+  /**
+   * False when `user-invocable` is set to a false value, which hides the
+   * skill or command from the `/` menu.
+   * True otherwise.
+   */
+  userInvocable: boolean;
 };
 
-function fieldsOf(read: (key: string) => string): Frontmatter {
-  return { description: read("description"), name: read("name") };
+// Claude Code accepts these spellings for a boolean field, but YAML 1.2 only
+// resolves `false` itself, so the rest arrive as strings or numbers.
+const FALSE_SPELLING = /^(false|no|off|0)$/i;
+
+function isFalse(value: unknown): boolean {
+  return value === false || value === 0 ||
+    (typeof value === "string" && FALSE_SPELLING.test(value.trim()));
+}
+
+function fieldsOf(
+  read: (key: string) => string,
+  userInvocable: boolean,
+): Frontmatter {
+  return {
+    description: read("description"),
+    name: read("name"),
+    userInvocable,
+  };
 }
 
 /**
@@ -26,23 +48,34 @@ function fieldsOf(read: (key: string) => string): Frontmatter {
  */
 export function parseFrontmatter(text: string): Frontmatter {
   if (!hasFrontmatter(text, ["yaml"])) {
-    return fieldsOf(() => "");
+    return fieldsOf(() => "", true);
   }
   try {
     const attrs = extract<Record<string, unknown>>(text).attrs;
     return fieldsOf((key) => {
       const value = attrs[key];
       return typeof value === "string" ? value : "";
-    });
+    }, !isFalse(attrs["user-invocable"]));
   } catch {
     const lines = rawFrontmatterLines(text);
-    return fieldsOf((key) => scalarFromRawFrontmatter(lines, key));
+    return fieldsOf(
+      (key) => scalarFromRawFrontmatter(lines, key),
+      !isFalse(rawValueOf(lines, "user-invocable")),
+    );
   }
 }
 
 function rawFrontmatterLines(text: string): string[] {
   const block = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   return block ? block[1].split(/\r?\n/) : [];
+}
+
+function rawValueOf(lines: string[], key: string): string {
+  const head = lines.map((line) =>
+    line.match(new RegExp(`^${key}\\s*:\\s*(.*)$`))
+  )
+    .find((match) => match != null);
+  return (head?.[1] ?? "").trim().replace(/^(["'])(.*)\1$/, "$2");
 }
 
 /**

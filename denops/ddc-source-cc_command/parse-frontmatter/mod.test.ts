@@ -47,6 +47,7 @@ describe("parseFrontmatter", () => {
       expect(parseFrontmatter(text)).toEqual({
         name: "deploy",
         description: "ship it",
+        userInvocable: true,
       });
     });
 
@@ -179,5 +180,37 @@ describe("parseFrontmatter", () => {
       ].join("\n");
       expect(parseFrontmatter(text).description).toBe("");
     });
+  });
+});
+
+describe("parseFrontmatter userInvocable", () => {
+  it("is true when no frontmatter is present", () => {
+    expect(parseFrontmatter("body").userInvocable).toBe(true);
+  });
+
+  it("is true when the field is not declared", () => {
+    expect(parseFrontmatter("---\nname: foo\n---\n").userInvocable).toBe(true);
+  });
+
+  it("is true when set to true", () => {
+    const text = "---\nuser-invocable: true\n---\n";
+    expect(parseFrontmatter(text).userInvocable).toBe(true);
+  });
+
+  for (const value of ["false", "False", "no", "NO", "off", "0", '"false"']) {
+    it(`is false when set to ${value}`, () => {
+      const text = `---\nuser-invocable: ${value}\n---\n`;
+      expect(parseFrontmatter(text).userInvocable).toBe(false);
+    });
+  }
+
+  it("is true for an unrecognized value", () => {
+    const text = "---\nuser-invocable: maybe\n---\n";
+    expect(parseFrontmatter(text).userInvocable).toBe(true);
+  });
+
+  it("is false even when a sibling line breaks the YAML parser", () => {
+    const text = "---\nargument-hint: [a] [b]\nuser-invocable: false\n---\n";
+    expect(parseFrontmatter(text).userInvocable).toBe(false);
   });
 });
