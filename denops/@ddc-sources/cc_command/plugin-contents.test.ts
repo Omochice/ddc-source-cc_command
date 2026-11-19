@@ -276,6 +276,78 @@ describe("collectPluginContents", () => {
     });
   });
 
+  describe("marketplace entry skills", () => {
+    async function wordsOf(
+      root: string,
+      entry: JsonObject,
+    ): Promise<string[]> {
+      return (await collectPluginContents(root, "tools@mkt", entry))
+        .map((item) => item.word).sort();
+    }
+
+    it("adds declared skill directories to the default one", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        await write(join(root, "extra", "format", "SKILL.md"));
+        expect(await wordsOf(root, { skills: ["./extra"] })).toEqual([
+          "/tools:format",
+          "/tools:lint",
+        ]);
+      });
+    });
+
+    it("adds to the skills the manifest declares", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, { skills: "./more" });
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        await write(join(root, "more", "check", "SKILL.md"));
+        await write(join(root, "extra", "format", "SKILL.md"));
+        expect(await wordsOf(root, { skills: "./extra" })).toEqual([
+          "/tools:check",
+          "/tools:format",
+          "/tools:lint",
+        ]);
+      });
+    });
+
+    it("ignores paths that are missing, files, or outside the plugin", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        await write(join(root, "file", "SKILL.md"));
+        await write(join(root, "..", "elsewhere", "x", "SKILL.md"));
+        expect(
+          await wordsOf(root, {
+            skills: ["./missing", "./file/SKILL.md", "../elsewhere"],
+          }),
+        ).toEqual(["/tools:lint"]);
+      });
+    });
+
+    describe("with a SKILL.md at the plugin root", () => {
+      it("keeps it when plugin.json is present", async () => {
+        await withPlugin(async (root) => {
+          await writeManifest(root, {});
+          await write(join(root, "SKILL.md"));
+          await write(join(root, "extra", "format", "SKILL.md"));
+          expect(await wordsOf(root, { skills: "./extra" })).toEqual([
+            "/tools:1-2-0",
+            "/tools:format",
+          ]);
+        });
+      });
+
+      it("drops it when the entry stands in for plugin.json", async () => {
+        await withPlugin(async (root) => {
+          await write(join(root, "SKILL.md"));
+          await write(join(root, "extra", "format", "SKILL.md"));
+          expect(await wordsOf(root, { skills: "./extra" })).toEqual([
+            "/tools:format",
+          ]);
+        });
+      });
+    });
+  });
+
   describe("skill frontmatter name", () => {
     it("replaces the directory name after the namespace", async () => {
       await withPlugin(async (root) => {

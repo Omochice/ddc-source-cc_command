@@ -19,9 +19,9 @@ import {
   type SkillWord,
 } from "./user-define.ts";
 
-async function readManifest(root: string): Promise<JsonObject> {
+async function readManifest(root: string): Promise<JsonObject | null> {
   const manifest = await readJson(join(root, ".claude-plugin", "plugin.json"));
-  return isRecord(manifest) ? manifest : {};
+  return isRecord(manifest) ? manifest : null;
 }
 
 /**
@@ -236,6 +236,46 @@ async function manifestSkillLocations(
   return { defaultDir, paths: rootSkill ? [root] : [] };
 }
 
+/**
+ * Claude Code keeps only the entry's skill paths that are directories, and
+ * whether any remain decides what they take the place of.
+ */
+async function entrySkillDirs(root: string, spec: unknown): Promise<string[]> {
+  const kinds = await Promise.all(
+    declaredPaths(root, spec).map(async (path) => ({
+      path,
+      kind: await pathKind(path),
+    })),
+  );
+  return kinds.filter(({ kind }) => kind === "directory").map(({ path }) =>
+    path
+  );
+}
+
+/**
+ * A marketplace entry's `skills` add to the manifest's locations.
+ * Without `plugin.json` the entry is the manifest, so its skills take the
+ * place of a root `SKILL.md` that would otherwise make the plugin one skill.
+ */
+async function withEntrySkills(
+  root: string,
+  locations: SkillLocations,
+  spec: unknown,
+  hasManifest: boolean,
+): Promise<SkillLocations> {
+  if (!spec) {
+    return locations;
+  }
+  const skillsDir = join(root, "skills");
+  const added = (await entrySkillDirs(root, spec)).filter((path) =>
+    path !== skillsDir
+  );
+  if (!hasManifest) {
+    return added.length > 0 ? { ...locations, paths: added } : locations;
+  }
+  return { ...locations, paths: [...new Set([...locations.paths, ...added])] };
+}
+
 async function skillsIn(
   locations: SkillLocations,
   word: SkillWord,
@@ -267,7 +307,8 @@ export async function collectPluginContents(
   entry: JsonObject = {},
 ): Promise<Item[]> {
   const root = resolve(installPath);
-  const manifest = await readManifest(root);
+  const found = await readManifest(root);
+  const manifest = found ?? {};
   const namespace = typeof manifest.name === "string" && manifest.name !== ""
     ? manifest.name
     : id.split("@")[0];
@@ -276,9 +317,11 @@ export async function collectPluginContents(
       manifestCommands(root, manifest.commands, namespace),
       entryCommands(root, entry.commands, namespace),
     ]).then((groups) => uniqueWords(groups.flat())),
-    manifestSkillLocations(root, manifest.skills).then((locations) =>
-      skillsIn(locations, pluginSkillWord(namespace))
-    ),
+    manifestSkillLocations(root, manifest.skills)
+      .then((locations) =>
+        withEntrySkills(root, locations, entry.skills, found != null)
+      )
+      .then((locations) => skillsIn(locations, pluginSkillWord(namespace))),
   ]);
   return [...commands, ...skills];
 }
