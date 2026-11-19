@@ -1,5 +1,5 @@
 import type { Item } from "jsr:@shougo/ddc-vim@10.3.0/types";
-import { dirname, join } from "jsr:@std/path@1.1.6";
+import { dirname, join, relative, SEPARATOR } from "jsr:@std/path@1.1.6";
 
 import { pathKind } from "./fs.ts";
 import { canonicalPath, findCheckout } from "./git-root.ts";
@@ -16,6 +16,19 @@ import {
 export type ProjectDirKind = "skills" | "commands";
 
 /**
+ * A project `.claude/<kind>` directory that applies to a session.
+ */
+export type ProjectDir = {
+  /** Absolute path of the directory. */
+  path: string;
+  /**
+   * `/`-separated path from the checkout root to the directory holding the
+   * `.claude`, or "" at the root and outside a repository.
+   */
+  location: string;
+};
+
+/**
  * Lists the project `.claude/<kind>` directories that apply to a session
  * started in `cwd`, outermost first.
  *
@@ -30,21 +43,21 @@ export type ProjectDirKind = "skills" | "commands";
  * @param kind Which subdirectory of `.claude` to look for.
  * @param cwd The session's working directory.
  * @param homeDir The user's home directory.
- * @returns Absolute paths of the existing directories.
+ * @returns The existing directories.
  */
 export async function findProjectDirs(
   kind: ProjectDirKind,
   cwd: string,
   homeDir: string,
-): Promise<string[]> {
+): Promise<ProjectDir[]> {
   const checkout = await findCheckout(cwd);
   if (checkout == null) {
     const nearest = await findProjectClaudeDir(cwd, homeDir);
-    return nearest == null ? [] : [join(nearest, kind)];
+    return nearest == null ? [] : [{ path: join(nearest, kind), location: "" }];
   }
   const home = await canonicalPath(homeDir);
   const levels = ancestorsUpTo(await canonicalPath(cwd), checkout.root, home);
-  const found: string[] = [];
+  const found: ProjectDir[] = [];
   for (const level of levels) {
     const dir = await existingDir(join(level, ".claude", kind)) ??
       (level === checkout.root && checkout.main !== checkout.root &&
@@ -52,10 +65,14 @@ export async function findProjectDirs(
         ? await existingDir(join(checkout.main, ".claude", kind))
         : null);
     if (dir != null) {
-      found.push(dir);
+      found.push({ path: dir, location: locationOf(checkout.root, level) });
     }
   }
   return found;
+}
+
+function locationOf(root: string, dir: string): string {
+  return relative(root, dir).split(SEPARATOR).join("/");
 }
 
 async function existingDir(path: string): Promise<string | null> {
@@ -99,9 +116,9 @@ export async function collectProjectCommandsAndSkills(
     findProjectDirs("skills", cwd, homeDir),
   ]);
   const [commands, skills] = await Promise.all([
-    Promise.all(commandDirs.map((dir) => collectCommands(dir, []))),
+    Promise.all(commandDirs.map(({ path }) => collectCommands(path, []))),
     Promise.all(
-      skillDirs.map((dir) => collectSkills(dir, prefixedSkillWord([]))),
+      skillDirs.map(({ path }) => collectSkills(path, prefixedSkillWord([]))),
     ),
   ]);
   return [...uniqueByWord(commands.flat()), ...skills.flat()];
