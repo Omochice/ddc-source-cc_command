@@ -162,8 +162,8 @@ function entryCommands(
 }
 
 /**
- * Claude Code reads a command file once even when both the default scan and
- * a marketplace entry reach it.
+ * Claude Code reads a command or skill once even when two of its locations
+ * reach it, such as the default directory and a path declared inside it.
  */
 function uniqueWords(items: Item[]): Item[] {
   const seen = new Set<string>();
@@ -285,7 +285,7 @@ async function skillsIn(
     ...locations.paths,
   ]);
   const groups = await Promise.all([...dirs].map((dir) => skillsAt(dir, word)));
-  return groups.flat();
+  return uniqueWords(groups.flat());
 }
 
 /**

@@ -218,6 +218,15 @@ describe("collectPluginContents", () => {
       });
     });
 
+    it("does not repeat a skill reached through two locations", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, { skills: "./skills/a" });
+        await write(join(root, "skills", "a", "SKILL.md"));
+        await write(join(root, "skills", "b", "SKILL.md"));
+        expect(await wordsOf(root)).toEqual(["/tools:a", "/tools:b"]);
+      });
+    });
+
     it("ignores skill paths that escape the plugin directory", async () => {
       await withPlugin(async (root) => {
         await writeManifest(root, { skills: "../elsewhere" });
