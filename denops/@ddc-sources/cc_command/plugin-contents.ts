@@ -253,6 +253,47 @@ async function entrySkillDirs(root: string, spec: unknown): Promise<string[]> {
 }
 
 /**
+ * Claude Code tells a plugin that is the marketplace root itself by a
+ * relative source made of `.` segments alone.
+ */
+function isMarketplaceRoot(source: unknown): boolean {
+  return typeof source === "string" &&
+    source.split(/[\\/]/).every((segment) => segment === "" || segment === ".");
+}
+
+/**
+ * When the plugin is the marketplace root, the entry's `skills` choose which
+ * subdirectories load instead of adding to them.
+ * The default `skills/` stays only when listed itself or through the root,
+ * and the manifest's skill paths give way.
+ * Claude Code loads no skills when every listed path escapes the plugin, but
+ * keeps the locations when the paths merely do not exist.
+ */
+async function restrictToEntrySkills(
+  root: string,
+  locations: SkillLocations,
+  entry: JsonObject,
+): Promise<SkillLocations> {
+  if (!isMarketplaceRoot(entry.source) || entry.skills === undefined) {
+    return locations;
+  }
+  const specs = Array.isArray(entry.skills) ? entry.skills : [entry.skills];
+  const dirs = await entrySkillDirs(root, specs);
+  if (dirs.length === 0) {
+    const escapes = specs.some((path) =>
+      typeof path === "string" && insidePlugin(root, path) == null
+    );
+    return escapes ? { defaultDir: null, paths: [] } : locations;
+  }
+  const skillsDir = join(root, "skills");
+  const listsDefault = (path: string) => path === skillsDir || path === root;
+  return {
+    defaultDir: dirs.some(listsDefault) ? locations.defaultDir : null,
+    paths: dirs.filter((path) => !listsDefault(path)),
+  };
+}
+
+/**
  * A marketplace entry's `skills` add to the manifest's locations.
  * Without `plugin.json` the entry is the manifest, so its skills take the
  * place of a root `SKILL.md` that would otherwise make the plugin one skill.
@@ -318,6 +359,7 @@ export async function collectPluginContents(
       entryCommands(root, entry.commands, namespace),
     ]).then((groups) => uniqueWords(groups.flat())),
     manifestSkillLocations(root, manifest.skills)
+      .then((locations) => restrictToEntrySkills(root, locations, entry))
       .then((locations) =>
         withEntrySkills(root, locations, entry.skills, found != null)
       )

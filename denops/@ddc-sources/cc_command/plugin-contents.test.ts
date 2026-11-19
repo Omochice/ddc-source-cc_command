@@ -332,6 +332,58 @@ describe("collectPluginContents", () => {
       });
     });
 
+    describe("when the plugin is the marketplace root", () => {
+      it("loads only the listed subdirectories", async () => {
+        await withPlugin(async (root) => {
+          await write(join(root, "skills", "a", "SKILL.md"));
+          await write(join(root, "skills", "b", "SKILL.md"));
+          expect(
+            await wordsOf(root, { source: "./", skills: ["./skills/a"] }),
+          ).toEqual(["/tools:a"]);
+        });
+      });
+
+      it("drops the skills the manifest declares", async () => {
+        await withPlugin(async (root) => {
+          await writeManifest(root, { skills: "./more" });
+          await write(join(root, "more", "check", "SKILL.md"));
+          await write(join(root, "extra", "format", "SKILL.md"));
+          expect(await wordsOf(root, { source: ".", skills: "./extra" }))
+            .toEqual(["/tools:format"]);
+        });
+      });
+
+      it("keeps the default directory when it is listed", async () => {
+        await withPlugin(async (root) => {
+          await write(join(root, "skills", "lint", "SKILL.md"));
+          await write(join(root, "extra", "format", "SKILL.md"));
+          expect(
+            await wordsOf(root, {
+              source: "./",
+              skills: ["./skills/", "./extra"],
+            }),
+          ).toEqual(["/tools:format", "/tools:lint"]);
+        });
+      });
+
+      it("loads none when every listed path escapes the plugin", async () => {
+        await withPlugin(async (root) => {
+          await write(join(root, "skills", "lint", "SKILL.md"));
+          expect(await wordsOf(root, { source: "./", skills: ["../x"] }))
+            .toEqual([]);
+        });
+      });
+
+      it("changes nothing when the listed paths are missing", async () => {
+        await withPlugin(async (root) => {
+          await write(join(root, "skills", "lint", "SKILL.md"));
+          expect(
+            await wordsOf(root, { source: "./", skills: ["./missing"] }),
+          ).toEqual(["/tools:lint"]);
+        });
+      });
+    });
+
     describe("with a SKILL.md at the plugin root", () => {
       it("keeps it when plugin.json is present", async () => {
         await withPlugin(async (root) => {
