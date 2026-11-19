@@ -19,6 +19,17 @@ offered, as claude-code hides it from the "/" menu.
 It also offers those of plugins installed through claude-code and enabled in
 its settings, namespaced as "/plugin:name".
 
+Project skills and commands are read from ".claude/skills" and
+".claude/commands" in the current directory and in every parent directory up
+to the root of its git repository, or of its linked worktree.
+A linked worktree whose root has no ".claude/skills" reads the main
+checkout's instead, and likewise for ".claude/commands".
+Outside a git repository only the nearest ".claude" directory is read.
+The ".claude" in the home directory is never read as a project's.
+A nested skill whose name an outer one already uses is completed as its
+directory path from the repository root followed by its skill directory name,
+such as "/apps/web:deploy".
+
 A plugin is offered when it is installed in
 "plugins/installed_plugins.json" of the claude-code config directory
 ($CLAUDE_CONFIG_DIR, or "~/.claude"), its install scope covers the current
