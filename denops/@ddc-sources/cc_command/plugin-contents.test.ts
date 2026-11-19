@@ -188,6 +188,15 @@ describe("collectPluginContents", () => {
       });
     });
 
+    it("does not scan the children of a hidden declared skill folder", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, { skills: "./one" });
+        await write(join(root, "one", "SKILL.md"), hidden);
+        await write(join(root, "one", "nested", "SKILL.md"));
+        expect(await wordsOf(root)).toEqual([]);
+      });
+    });
+
     it("omits a hidden root SKILL.md", async () => {
       await withPlugin(async (root) => {
         await write(join(root, "SKILL.md"), hidden);

@@ -150,8 +150,11 @@ function pluginSkillWord(namespace: string): SkillWord {
  * folder holding `SKILL.md` directly, whose children are then not scanned.
  */
 async function skillsAt(dir: string, word: SkillWord): Promise<Item[]> {
+  if (await pathKind(join(dir, "SKILL.md")) !== "file") {
+    return collectSkills(dir, word);
+  }
   const single = await skillItem(dir, word);
-  return single == null ? collectSkills(dir, word) : [single];
+  return single == null ? [] : [single];
 }
 
 /**
