@@ -165,6 +165,32 @@ describe("collectCommandsAndSkills", () => {
     });
   });
 
+  describe("user-invocable: false", () => {
+    it("omits a skill and a command that set it", async () => {
+      await withTempConfigDir(async (configDir) => {
+        const hidden = "---\nuser-invocable: false\n---\n";
+        await Deno.mkdir(join(configDir, "commands"), { recursive: true });
+        await Deno.writeTextFile(join(configDir, "commands", "cmd.md"), hidden);
+        await Deno.mkdir(join(configDir, "skills", "bg"), { recursive: true });
+        await Deno.writeTextFile(
+          join(configDir, "skills", "bg", "SKILL.md"),
+          hidden,
+        );
+        await Deno.mkdir(join(configDir, "skills", "shown"), {
+          recursive: true,
+        });
+        await Deno.writeTextFile(
+          join(configDir, "skills", "shown", "SKILL.md"),
+          "---\nuser-invocable: true\n---\n",
+        );
+
+        const items = await collectCommandsAndSkills(configDir);
+
+        expect(items).toEqual([{ word: "/shown" }]);
+      });
+    });
+  });
+
   describe("missing or empty frontmatter", () => {
     it("yields word-only item when command has no frontmatter", async () => {
       await withTempConfigDir(async (configDir) => {

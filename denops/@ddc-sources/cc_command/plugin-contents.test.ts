@@ -176,6 +176,35 @@ describe("collectPluginContents", () => {
     });
   });
 
+  describe("user-invocable: false", () => {
+    const hidden = "---\nuser-invocable: false\n---\n";
+
+    it("omits a hidden command, skill and root skill", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "commands", "cmd.md"), hidden);
+        await write(join(root, "commands", "ok.md"));
+        await write(join(root, "skills", "bg", "SKILL.md"), hidden);
+        expect(await wordsOf(root)).toEqual(["/tools:ok"]);
+      });
+    });
+
+    it("omits a hidden root SKILL.md", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "SKILL.md"), hidden);
+        expect(await wordsOf(root)).toEqual([]);
+      });
+    });
+
+    it("omits a command map entry with hidden inline content", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, {
+          commands: { a: { content: hidden }, b: { content: "body" } },
+        });
+        expect(await wordsOf(root)).toEqual(["/tools:b"]);
+      });
+    });
+  });
+
   describe("skill frontmatter name", () => {
     it("replaces the directory name after the namespace", async () => {
       await withPlugin(async (root) => {

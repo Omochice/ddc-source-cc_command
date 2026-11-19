@@ -94,7 +94,8 @@ async function commandEntryItems(
     return [];
   }
   const base = entry.name.slice(0, -".md".length);
-  return [await commandItem(path, `/${[...segments, base].join(":")}`)];
+  const item = await commandItem(path, `/${[...segments, base].join(":")}`);
+  return item == null ? [] : [item];
 }
 
 /**
@@ -103,13 +104,20 @@ async function commandEntryItems(
  * @param path Path to the command's Markdown file.
  * @param word The completion word, including the leading `/`.
  * @returns An item whose `info` is the frontmatter description, when there is one.
+ * `null` when the frontmatter sets `user-invocable: false`.
  */
-export async function commandItem(path: string, word: string): Promise<Item> {
+export async function commandItem(
+  path: string,
+  word: string,
+): Promise<Item | null> {
   const text = await readTextFileSafe(path);
   if (text == null) {
     return { word };
   }
-  const info = parseFrontmatter(text).description;
+  const { description: info, userInvocable } = parseFrontmatter(text);
+  if (!userInvocable) {
+    return null;
+  }
   return info === "" ? { word } : { word, info };
 }
 
@@ -145,7 +153,8 @@ export async function collectSkills(
  *
  * @param skillDir The skill's own directory.
  * @param word Builds the completion word from the directory's name.
- * @returns The item, or `null` when `skillDir` holds no `SKILL.md`.
+ * @returns The item, or `null` when `skillDir` holds no `SKILL.md` or its
+ * frontmatter sets `user-invocable: false`.
  */
 export async function skillItem(
   skillDir: string,
@@ -159,7 +168,10 @@ export async function skillItem(
   if (text == null) {
     return { word: word(basename(skillDir), "") };
   }
-  const { name, description } = parseFrontmatter(text);
+  const { name, description, userInvocable } = parseFrontmatter(text);
+  if (!userInvocable) {
+    return null;
+  }
   const item = { word: word(basename(skillDir), name) };
   return description === "" ? item : { ...item, info: description };
 }
