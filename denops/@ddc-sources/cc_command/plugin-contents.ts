@@ -158,29 +158,47 @@ async function skillsAt(dir: string, word: SkillWord): Promise<Item[]> {
 }
 
 /**
+ * Claude Code keeps the default `skills/` directory apart from the declared
+ * locations because a marketplace entry can drop one without the other.
+ */
+type SkillLocations = {
+  defaultDir: string | null;
+  paths: string[];
+};
+
+/**
  * A `skills` key in the manifest adds to the default `skills/` scan.
  * Without either, a `SKILL.md` at the plugin root makes the whole plugin one
  * skill, named after the plugin directory unless its frontmatter sets `name`.
  */
-async function pluginSkills(
+async function manifestSkillLocations(
   root: string,
   spec: unknown,
-  namespace: string,
-): Promise<Item[]> {
-  const word = pluginSkillWord(namespace);
-  const defaultDir = join(root, "skills");
-  const hasDefault = await pathKind(defaultDir) === "directory";
-  if (!spec && !hasDefault) {
-    const single = await skillItem(root, word);
-    return single == null ? [] : [single];
+): Promise<SkillLocations> {
+  const skillsDir = join(root, "skills");
+  const defaultDir = await pathKind(skillsDir) === "directory"
+    ? skillsDir
+    : null;
+  if (spec) {
+    return {
+      defaultDir,
+      paths: declaredPaths(root, spec).filter((path) => path !== skillsDir),
+    };
   }
-  const locations = new Set([
-    ...(hasDefault ? [defaultDir] : []),
-    ...(spec ? declaredPaths(root, spec) : []),
+  const rootSkill = defaultDir == null &&
+    await pathKind(join(root, "SKILL.md")) === "file";
+  return { defaultDir, paths: rootSkill ? [root] : [] };
+}
+
+async function skillsIn(
+  locations: SkillLocations,
+  word: SkillWord,
+): Promise<Item[]> {
+  const dirs = new Set([
+    ...(locations.defaultDir == null ? [] : [locations.defaultDir]),
+    ...locations.paths,
   ]);
-  const groups = await Promise.all(
-    [...locations].map((dir) => skillsAt(dir, word)),
-  );
+  const groups = await Promise.all([...dirs].map((dir) => skillsAt(dir, word)));
   return groups.flat();
 }
 
@@ -206,7 +224,9 @@ export async function collectPluginContents(
     : id.split("@")[0];
   const [commands, skills] = await Promise.all([
     pluginCommands(root, manifest.commands, namespace),
-    pluginSkills(root, manifest.skills, namespace),
+    manifestSkillLocations(root, manifest.skills).then((locations) =>
+      skillsIn(locations, pluginSkillWord(namespace))
+    ),
   ]);
   return [...commands, ...skills];
 }
