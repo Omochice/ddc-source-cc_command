@@ -164,6 +164,57 @@ describe("collectProjectCommandsAndSkills", () => {
         expect(words(items)).toEqual(["/wt-skill"]);
       });
     });
+
+    it("falls back to the main checkout's skills when the worktree root has none", async () => {
+      await withTempDir(async (tmp) => {
+        const main = join(tmp, "main");
+        await initRepo(main);
+        await writeSkill(main, "main-skill", "main");
+        const worktree = join(tmp, "worktrees", "feature");
+        await linkWorktree(main, worktree);
+        await writeSkill(join(worktree, "sub"), "sub-skill", "sub");
+
+        const items = await collectProjectCommandsAndSkills(
+          join(worktree, "sub"),
+          join(tmp, "home"),
+        );
+
+        expect(words(items)).toEqual(["/main-skill", "/sub-skill"]);
+      });
+    });
+
+    it("does not fall back to a main checkout at the home directory", async () => {
+      await withTempDir(async (tmp) => {
+        const home = join(tmp, "home");
+        await initRepo(home);
+        await writeSkill(home, "personal", "personal");
+        const worktree = join(tmp, "worktrees", "dotfiles");
+        await linkWorktree(home, worktree);
+
+        const items = await collectProjectCommandsAndSkills(worktree, home);
+
+        expect(items).toEqual([]);
+      });
+    });
+
+    it("falls back for commands independently of skills", async () => {
+      await withTempDir(async (tmp) => {
+        const main = join(tmp, "main");
+        await initRepo(main);
+        await writeSkill(main, "main-skill", "main");
+        await writeCommand(main, "main-cmd", "main");
+        const worktree = join(tmp, "worktrees", "feature");
+        await linkWorktree(main, worktree);
+        await writeSkill(worktree, "wt-skill", "worktree");
+
+        const items = await collectProjectCommandsAndSkills(
+          worktree,
+          join(tmp, "home"),
+        );
+
+        expect(words(items)).toEqual(["/main-cmd", "/wt-skill"]);
+      });
+    });
   });
 
   describe("outside a git repository", () => {

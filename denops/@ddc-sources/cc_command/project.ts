@@ -21,6 +21,8 @@ export type ProjectDirKind = "skills" | "commands";
  *
  * Inside a git repository, every directory from `cwd` up to the checkout root
  * contributes, as Claude Code loads project skills from each of them.
+ * A linked worktree whose root lacks the directory reads the main checkout's
+ * in its place, because an untracked `.claude` never reaches the worktree.
  * Outside a repository, only the nearest `.claude` directory does.
  * The home directory and anything above it are never treated as a project,
  * because `~/.claude` holds the personal configuration.
@@ -44,12 +46,20 @@ export async function findProjectDirs(
   const levels = ancestorsUpTo(await canonicalPath(cwd), checkout.root, home);
   const found: string[] = [];
   for (const level of levels) {
-    const dir = join(level, ".claude", kind);
-    if (await pathKind(dir) === "directory") {
+    const dir = await existingDir(join(level, ".claude", kind)) ??
+      (level === checkout.root && checkout.main !== checkout.root &&
+          checkout.main !== home
+        ? await existingDir(join(checkout.main, ".claude", kind))
+        : null);
+    if (dir != null) {
       found.push(dir);
     }
   }
   return found;
+}
+
+async function existingDir(path: string): Promise<string | null> {
+  return await pathKind(path) === "directory" ? path : null;
 }
 
 /**
