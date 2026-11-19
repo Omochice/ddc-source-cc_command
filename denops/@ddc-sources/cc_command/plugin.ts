@@ -4,6 +4,7 @@ import { join } from "jsr:@std/path@1.1.6";
 import { resolveEnabledPlugins } from "./enabled-plugins.ts";
 import { canonicalPath, findGitRoot } from "./git-root.ts";
 import { isRecord, type JsonObject, readJson } from "./json.ts";
+import { findMarketplaceEntries } from "./marketplace-entry.ts";
 import type { Session } from "./session.ts";
 import { collectPluginContents } from "./plugin-contents.ts";
 
@@ -35,6 +36,8 @@ async function appliesToSession(
  *
  * Reads `<configDir>/plugins/installed_plugins.json` and keeps only the
  * plugins that the settings files enable through `enabledPlugins`.
+ * Each plugin's entry in its marketplace's `marketplace.json` adds to what
+ * its own manifest declares.
  * Words take the form `/<plugin>:<command>` or `/<plugin>:<skill>`.
  * Missing or malformed files are skipped rather than reported.
  *
@@ -69,9 +72,13 @@ export async function collectPlugins(
       installPaths.set(entry.installPath, key);
     }
   });
+  const entries = await findMarketplaceEntries(
+    configDir,
+    installPaths.values(),
+  );
   const groups = await Promise.all(
     [...installPaths].map(([installPath, key]) =>
-      collectPluginContents(installPath, key)
+      collectPluginContents(installPath, key, entries.get(key))
     ),
   );
   return groups.flat();

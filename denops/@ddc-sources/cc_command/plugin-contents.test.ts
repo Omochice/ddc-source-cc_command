@@ -4,6 +4,7 @@ import { expect } from "jsr:@std/expect@1";
 import { dirname, join } from "jsr:@std/path@1";
 import type { Item } from "jsr:@shougo/ddc-vim@10.3.0/types";
 import { collectPluginContents } from "./plugin-contents.ts";
+import type { JsonObject } from "./json.ts";
 
 async function withPlugin(
   fn: (root: string) => Promise<void>,
@@ -137,6 +138,70 @@ describe("collectPluginContents", () => {
         await write(join(root, "..", "outside.md"));
         await write(join(root, "inside.md"));
         expect(await wordsOf(root)).toEqual(["/tools:inside"]);
+      });
+    });
+  });
+
+  describe("marketplace entry commands", () => {
+    async function entryWords(
+      root: string,
+      entry: JsonObject,
+    ): Promise<string[]> {
+      return (await collectPluginContents(root, "tools@mkt", entry))
+        .map((item) => item.word).sort();
+    }
+
+    it("adds to the default commands directory", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "commands", "hello.md"));
+        await write(join(root, "extra", "deploy.md"));
+        expect(await entryWords(root, { commands: "./extra" })).toEqual([
+          "/tools:deploy",
+          "/tools:hello",
+        ]);
+      });
+    });
+
+    it("adds to the commands the manifest declares", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, { commands: ["./custom/"] });
+        await write(join(root, "commands", "default.md"));
+        await write(join(root, "custom", "ship.md"));
+        await write(join(root, "extra.md"));
+        expect(await entryWords(root, { commands: ["./extra.md"] })).toEqual([
+          "/tools:extra",
+          "/tools:ship",
+        ]);
+      });
+    });
+
+    it("loads only the source entries of an object map", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "cmds", "status.md"), described("on file"));
+        const items = await collectPluginContents(root, "tools@mkt", {
+          commands: {
+            status: { source: "./cmds/status.md" },
+            about: { content: `${described("inline")}Explain.` },
+          },
+        });
+        expect(items).toEqual([{ word: "/tools:status", info: "on file" }]);
+      });
+    });
+
+    it("does not repeat a command the default scan already found", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "commands", "hello.md"));
+        expect(await entryWords(root, { commands: "./commands/" })).toEqual([
+          "/tools:hello",
+        ]);
+      });
+    });
+
+    it("ignores paths that escape the plugin directory", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "..", "outside.md"));
+        expect(await entryWords(root, { commands: "../outside.md" }))
+          .toEqual([]);
       });
     });
   });

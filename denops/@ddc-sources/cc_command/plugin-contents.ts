@@ -138,6 +138,45 @@ function manifestCommands(
 }
 
 /**
+ * A marketplace entry's `commands` add to those of the manifest and leave
+ * the default `commands/` scan in place.
+ * Claude Code registers inline `content` only from `plugin.json`, so an
+ * entry's object map contributes its `source` files alone.
+ */
+function entryCommands(
+  root: string,
+  spec: unknown,
+  namespace: string,
+): Promise<Item[]> {
+  if (!spec) {
+    return Promise.resolve([]);
+  }
+  const sourced = isCommandMap(spec)
+    ? Object.fromEntries(
+      Object.entries(spec).filter(([, entry]) =>
+        isRecord(entry) && entry.source
+      ),
+    )
+    : spec;
+  return declaredCommands(root, sourced, namespace);
+}
+
+/**
+ * Claude Code reads a command file once even when both the default scan and
+ * a marketplace entry reach it.
+ */
+function uniqueWords(items: Item[]): Item[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.word)) {
+      return false;
+    }
+    seen.add(item.word);
+    return true;
+  });
+}
+
+/**
  * Claude Code shows a plugin skill's frontmatter `name` as written, adding
  * the namespace unless the name already starts with it.
  * Only the directory name fallback has every character outside
@@ -214,15 +253,18 @@ async function skillsIn(
  *
  * Words are namespaced by the `name` in `.claude-plugin/plugin.json`, or by
  * the entry name when the manifest leaves it out.
- * The manifest's `commands` and `skills` keys decide where they are read
- * from, as Claude Code's plugin manifest reference describes.
+ * The `commands` and `skills` keys of the manifest and of the plugin's
+ * marketplace entry decide where they are read from, as Claude Code's plugin
+ * manifest reference describes.
  *
  * @param installPath Absolute path to the plugin's installed copy.
  * @param id The install id, `<entry>@<marketplace>`.
+ * @param entry The plugin's entry in its marketplace's `marketplace.json`, if found.
  */
 export async function collectPluginContents(
   installPath: string,
   id: string,
+  entry: JsonObject = {},
 ): Promise<Item[]> {
   const root = resolve(installPath);
   const manifest = await readManifest(root);
@@ -230,7 +272,10 @@ export async function collectPluginContents(
     ? manifest.name
     : id.split("@")[0];
   const [commands, skills] = await Promise.all([
-    manifestCommands(root, manifest.commands, namespace),
+    Promise.all([
+      manifestCommands(root, manifest.commands, namespace),
+      entryCommands(root, entry.commands, namespace),
+    ]).then((groups) => uniqueWords(groups.flat())),
     manifestSkillLocations(root, manifest.skills).then((locations) =>
       skillsIn(locations, pluginSkillWord(namespace))
     ),
