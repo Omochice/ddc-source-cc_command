@@ -7,7 +7,6 @@ import {
   collectCommands,
   collectSkills,
   findProjectClaudeDir,
-  prefixedSkillWord,
 } from "./user-define.ts";
 
 /**
@@ -103,6 +102,9 @@ function ancestorsUpTo(start: string, root: string, home: string): string[] {
  *
  * A command defined at several levels is offered once, with the description
  * of the outermost definition.
+ * A skill whose name an outer level already uses is qualified as
+ * `/<location>:<directory name>`, as Claude Code names a clashing nested
+ * skill, so the outermost one keeps the plain name.
  *
  * @param cwd The session's working directory.
  * @param homeDir The user's home directory.
@@ -117,11 +119,30 @@ export async function collectProjectCommandsAndSkills(
   ]);
   const [commands, skills] = await Promise.all([
     Promise.all(commandDirs.map(({ path }) => collectCommands(path, []))),
-    Promise.all(
-      skillDirs.map(({ path }) => collectSkills(path, prefixedSkillWord([]))),
-    ),
+    collectLayeredSkills(skillDirs),
   ]);
-  return [...uniqueByWord(commands.flat()), ...skills.flat()];
+  return [...uniqueByWord(commands.flat()), ...skills];
+}
+
+/**
+ * Levels are read one after another because whether a skill clashes depends
+ * on the names every outer level has already taken.
+ */
+async function collectLayeredSkills(dirs: ProjectDir[]): Promise<Item[]> {
+  const taken = new Set<string>();
+  const items: Item[] = [];
+  for (const { path, location } of dirs) {
+    const names: string[] = [];
+    items.push(
+      ...await collectSkills(path, (directoryName, frontmatterName) => {
+        const name = frontmatterName.trim() || directoryName;
+        names.push(name);
+        return taken.has(name) ? `/${location}:${directoryName}` : `/${name}`;
+      }),
+    );
+    names.forEach((name) => taken.add(name));
+  }
+  return items;
 }
 
 function uniqueByWord(items: Item[]): Item[] {

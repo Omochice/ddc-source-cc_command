@@ -146,6 +146,80 @@ describe("collectProjectCommandsAndSkills", () => {
     });
   });
 
+  describe("skills sharing a name across levels", () => {
+    it("qualifies the nested skill by its directory path", async () => {
+      await withTempDir(async (tmp) => {
+        const repo = join(tmp, "repo");
+        await initRepo(repo);
+        await writeSkill(repo, "deploy", "root deploy");
+        await writeSkill(join(repo, "apps", "web"), "deploy", "web deploy");
+
+        const items = await collectProjectCommandsAndSkills(
+          join(repo, "apps", "web"),
+          join(tmp, "home"),
+        );
+
+        expect(items).toEqual([
+          { word: "/deploy", info: "root deploy" },
+          { word: "/apps/web:deploy", info: "web deploy" },
+        ]);
+      });
+    });
+
+    it("qualifies every level below the outermost one", async () => {
+      await withTempDir(async (tmp) => {
+        const repo = join(tmp, "repo");
+        await initRepo(repo);
+        await writeSkill(repo, "deploy", "root");
+        await writeSkill(join(repo, "packages"), "deploy", "packages");
+        await writeSkill(join(repo, "packages", "a"), "deploy", "a");
+
+        const items = await collectProjectCommandsAndSkills(
+          join(repo, "packages", "a"),
+          join(tmp, "home"),
+        );
+
+        expect(words(items)).toEqual([
+          "/deploy",
+          "/packages/a:deploy",
+          "/packages:deploy",
+        ]);
+      });
+    });
+
+    it("qualifies by the skill directory name when the frontmatter name clashes", async () => {
+      await withTempDir(async (tmp) => {
+        const repo = join(tmp, "repo");
+        await initRepo(repo);
+        await writeSkill(repo, "deploy", "root");
+        await writeSkill(join(repo, "web"), "ship-it", "web", "deploy");
+
+        const items = await collectProjectCommandsAndSkills(
+          join(repo, "web"),
+          join(tmp, "home"),
+        );
+
+        expect(words(items)).toEqual(["/deploy", "/web:ship-it"]);
+      });
+    });
+
+    it("keeps the plain name of a nested skill that clashes with nothing", async () => {
+      await withTempDir(async (tmp) => {
+        const repo = join(tmp, "repo");
+        await initRepo(repo);
+        await writeSkill(repo, "deploy", "root");
+        await writeSkill(join(repo, "web"), "lint", "web");
+
+        const items = await collectProjectCommandsAndSkills(
+          join(repo, "web"),
+          join(tmp, "home"),
+        );
+
+        expect(words(items)).toEqual(["/deploy", "/lint"]);
+      });
+    });
+  });
+
   describe("in a linked worktree", () => {
     it("stops at the worktree root when the worktree has its own skills", async () => {
       await withTempDir(async (tmp) => {
@@ -180,6 +254,27 @@ describe("collectProjectCommandsAndSkills", () => {
         );
 
         expect(words(items)).toEqual(["/main-skill", "/sub-skill"]);
+      });
+    });
+
+    it("treats the main checkout's skills as the worktree root's in a clash", async () => {
+      await withTempDir(async (tmp) => {
+        const main = join(tmp, "main");
+        await initRepo(main);
+        await writeSkill(main, "deploy", "main");
+        const worktree = join(tmp, "worktrees", "feature");
+        await linkWorktree(main, worktree);
+        await writeSkill(join(worktree, "sub"), "deploy", "sub");
+
+        const items = await collectProjectCommandsAndSkills(
+          join(worktree, "sub"),
+          join(tmp, "home"),
+        );
+
+        expect(items).toEqual([
+          { word: "/deploy", info: "main" },
+          { word: "/sub:deploy", info: "sub" },
+        ]);
       });
     });
 
