@@ -1,4 +1,5 @@
 import { describe, it } from "jsr:@std/testing@1/bdd";
+import { dedent } from "jsr:@std/text@1.1.0/unstable-dedent";
 import { expect } from "jsr:@std/expect@1";
 import { join } from "jsr:@std/path@1";
 import {
@@ -161,6 +162,40 @@ describe("collectCommandsAndSkills", () => {
           { word: "/bar", info: "s" },
           { word: "/foo", info: "c" },
         ]);
+      });
+    });
+  });
+
+  describe("user-invocable: false", () => {
+    it("omits a skill and a command that set it", async () => {
+      await withTempConfigDir(async (configDir) => {
+        const hidden = dedent`
+          ---
+          user-invocable: false
+          ---
+        `;
+        await Deno.mkdir(join(configDir, "commands"), { recursive: true });
+        await Deno.writeTextFile(join(configDir, "commands", "cmd.md"), hidden);
+        await Deno.mkdir(join(configDir, "skills", "bg"), { recursive: true });
+        await Deno.writeTextFile(
+          join(configDir, "skills", "bg", "SKILL.md"),
+          hidden,
+        );
+        await Deno.mkdir(join(configDir, "skills", "shown"), {
+          recursive: true,
+        });
+        await Deno.writeTextFile(
+          join(configDir, "skills", "shown", "SKILL.md"),
+          dedent`
+            ---
+            user-invocable: true
+            ---
+          `,
+        );
+
+        const items = await collectCommandsAndSkills(configDir);
+
+        expect(items).toEqual([{ word: "/shown" }]);
       });
     });
   });

@@ -77,14 +77,17 @@ async function commandMapItem(
     if (path == null || await pathKind(path) !== "file") {
       return null;
     }
-    return declared == null
-      ? commandItem(path, word)
-      : { word, info: declared };
+    const item = await commandItem(path, word);
+    return item == null || declared == null ? item : { word, info: declared };
   }
   if (typeof entry.content !== "string" || entry.content === "") {
     return null;
   }
-  const info = declared ?? parseFrontmatter(entry.content).description;
+  const { description, userInvocable } = parseFrontmatter(entry.content);
+  if (!userInvocable) {
+    return null;
+  }
+  const info = declared ?? description;
   return info === "" ? { word } : { word, info };
 }
 
@@ -115,9 +118,11 @@ async function pluginCommands(
         return collectCommands(path, [namespace]);
       }
       if (kind === "file" && path.endsWith(".md")) {
-        return [
-          await commandItem(path, `/${namespace}:${basename(path, ".md")}`),
-        ];
+        const item = await commandItem(
+          path,
+          `/${namespace}:${basename(path, ".md")}`,
+        );
+        return item == null ? [] : [item];
       }
       return [];
     }),
@@ -145,8 +150,11 @@ function pluginSkillWord(namespace: string): SkillWord {
  * folder holding `SKILL.md` directly, whose children are then not scanned.
  */
 async function skillsAt(dir: string, word: SkillWord): Promise<Item[]> {
+  if (await pathKind(join(dir, "SKILL.md")) !== "file") {
+    return collectSkills(dir, word);
+  }
   const single = await skillItem(dir, word);
-  return single == null ? collectSkills(dir, word) : [single];
+  return single == null ? [] : [single];
 }
 
 /**

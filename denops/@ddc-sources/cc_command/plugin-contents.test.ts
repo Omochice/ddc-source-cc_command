@@ -1,4 +1,5 @@
 import { describe, it } from "jsr:@std/testing@1/bdd";
+import { dedent } from "jsr:@std/text@1.1.0/unstable-dedent";
 import { expect } from "jsr:@std/expect@1";
 import { dirname, join } from "jsr:@std/path@1";
 import type { Item } from "jsr:@shougo/ddc-vim@10.3.0/types";
@@ -172,6 +173,48 @@ describe("collectPluginContents", () => {
       await withPlugin(async (root) => {
         await write(join(root, "skills", "foo.bar baz", "SKILL.md"));
         expect(await wordsOf(root)).toEqual(["/tools:foo-bar-baz"]);
+      });
+    });
+  });
+
+  describe("user-invocable: false", () => {
+    const hidden = dedent`
+      ---
+      user-invocable: false
+      ---
+    `;
+
+    it("omits a hidden command, skill and root skill", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "commands", "cmd.md"), hidden);
+        await write(join(root, "commands", "ok.md"));
+        await write(join(root, "skills", "bg", "SKILL.md"), hidden);
+        expect(await wordsOf(root)).toEqual(["/tools:ok"]);
+      });
+    });
+
+    it("does not scan the children of a hidden declared skill folder", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, { skills: "./one" });
+        await write(join(root, "one", "SKILL.md"), hidden);
+        await write(join(root, "one", "nested", "SKILL.md"));
+        expect(await wordsOf(root)).toEqual([]);
+      });
+    });
+
+    it("omits a hidden root SKILL.md", async () => {
+      await withPlugin(async (root) => {
+        await write(join(root, "SKILL.md"), hidden);
+        expect(await wordsOf(root)).toEqual([]);
+      });
+    });
+
+    it("omits a command map entry with hidden inline content", async () => {
+      await withPlugin(async (root) => {
+        await writeManifest(root, {
+          commands: { a: { content: hidden }, b: { content: "body" } },
+        });
+        expect(await wordsOf(root)).toEqual(["/tools:b"]);
       });
     });
   });

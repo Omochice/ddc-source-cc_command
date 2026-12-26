@@ -14,6 +14,8 @@ INTRODUCTION				*ddc-source-cc_command-introduction*
 This source collects claude-code skills and commands.
 A skill whose "SKILL.md" frontmatter sets "name" is completed under that
 name.
+A skill or command whose frontmatter sets "user-invocable: false" is not
+offered, as claude-code hides it from the "/" menu.
 It also offers those of plugins installed through claude-code and enabled in
 its settings, namespaced as "/plugin:name".
 
