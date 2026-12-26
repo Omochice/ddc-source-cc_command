@@ -19,9 +19,9 @@ import {
   type SkillWord,
 } from "./user-define.ts";
 
-async function readManifest(root: string): Promise<JsonObject> {
+async function readManifest(root: string): Promise<JsonObject | null> {
   const manifest = await readJson(join(root, ".claude-plugin", "plugin.json"));
-  return isRecord(manifest) ? manifest : {};
+  return isRecord(manifest) ? manifest : null;
 }
 
 /**
@@ -91,18 +91,11 @@ async function commandMapItem(
   return info === "" ? { word } : { word, info };
 }
 
-/**
- * A `commands` key in the manifest replaces the default `commands/` scan
- * instead of adding to it.
- */
-async function pluginCommands(
+async function declaredCommands(
   root: string,
   spec: unknown,
   namespace: string,
 ): Promise<Item[]> {
-  if (!spec) {
-    return collectCommands(join(root, "commands"), [namespace]);
-  }
   if (isCommandMap(spec)) {
     const items = await Promise.all(
       Object.entries(spec).map(([name, entry]) =>
@@ -128,6 +121,59 @@ async function pluginCommands(
     }),
   );
   return groups.flat();
+}
+
+/**
+ * A `commands` key in the manifest replaces the default `commands/` scan
+ * instead of adding to it.
+ */
+function manifestCommands(
+  root: string,
+  spec: unknown,
+  namespace: string,
+): Promise<Item[]> {
+  return spec
+    ? declaredCommands(root, spec, namespace)
+    : collectCommands(join(root, "commands"), [namespace]);
+}
+
+/**
+ * A marketplace entry's `commands` add to those of the manifest and leave
+ * the default `commands/` scan in place.
+ * Claude Code registers inline `content` only from `plugin.json`, so an
+ * entry's object map contributes its `source` files alone.
+ */
+function entryCommands(
+  root: string,
+  spec: unknown,
+  namespace: string,
+): Promise<Item[]> {
+  if (!spec) {
+    return Promise.resolve([]);
+  }
+  const sourced = isCommandMap(spec)
+    ? Object.fromEntries(
+      Object.entries(spec).filter(([, entry]) =>
+        isRecord(entry) && entry.source
+      ),
+    )
+    : spec;
+  return declaredCommands(root, sourced, namespace);
+}
+
+/**
+ * Claude Code reads a command or skill once even when two of its locations
+ * reach it, such as the default directory and a path declared inside it.
+ */
+function uniqueWords(items: Item[]): Item[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.word)) {
+      return false;
+    }
+    seen.add(item.word);
+    return true;
+  });
 }
 
 /**
@@ -158,30 +204,150 @@ async function skillsAt(dir: string, word: SkillWord): Promise<Item[]> {
 }
 
 /**
+ * Claude Code keeps the default `skills/` directory apart from the declared
+ * locations because a marketplace entry can drop one without the other.
+ */
+type SkillLocations = {
+  defaultDir: string | null;
+  paths: string[];
+};
+
+/**
  * A `skills` key in the manifest adds to the default `skills/` scan.
  * Without either, a `SKILL.md` at the plugin root makes the whole plugin one
  * skill, named after the plugin directory unless its frontmatter sets `name`.
  */
-async function pluginSkills(
+async function manifestSkillLocations(
   root: string,
   spec: unknown,
-  namespace: string,
-): Promise<Item[]> {
-  const word = pluginSkillWord(namespace);
-  const defaultDir = join(root, "skills");
-  const hasDefault = await pathKind(defaultDir) === "directory";
-  if (!spec && !hasDefault) {
-    const single = await skillItem(root, word);
-    return single == null ? [] : [single];
+): Promise<SkillLocations> {
+  const skillsDir = join(root, "skills");
+  const defaultDir = await pathKind(skillsDir) === "directory"
+    ? skillsDir
+    : null;
+  if (spec) {
+    return {
+      defaultDir,
+      paths: declaredPaths(root, spec).filter((path) => path !== skillsDir),
+    };
   }
-  const locations = new Set([
-    ...(hasDefault ? [defaultDir] : []),
-    ...(spec ? declaredPaths(root, spec) : []),
-  ]);
-  const groups = await Promise.all(
-    [...locations].map((dir) => skillsAt(dir, word)),
+  const rootSkill = defaultDir == null &&
+    await pathKind(join(root, "SKILL.md")) === "file";
+  return { defaultDir, paths: rootSkill ? [root] : [] };
+}
+
+/**
+ * Claude Code keeps only the entry's skill paths that are directories, and
+ * whether any remain decides what they take the place of.
+ */
+async function entrySkillDirs(root: string, spec: unknown): Promise<string[]> {
+  const kinds = await Promise.all(
+    declaredPaths(root, spec).map(async (path) => ({
+      path,
+      kind: await pathKind(path),
+    })),
   );
-  return groups.flat();
+  return kinds.filter(({ kind }) => kind === "directory").map(({ path }) =>
+    path
+  );
+}
+
+/**
+ * Claude Code tells a plugin that is the marketplace root itself by a
+ * relative source made of `.` segments alone.
+ */
+function isMarketplaceRoot(source: unknown): boolean {
+  return typeof source === "string" &&
+    source.split(/[\\/]/).every((segment) => segment === "" || segment === ".");
+}
+
+/**
+ * When the plugin is the marketplace root, the entry's `skills` choose which
+ * subdirectories load instead of adding to them.
+ * The default `skills/` stays only when listed itself or through the root,
+ * and the manifest's skill paths give way.
+ * Claude Code loads no skills when every listed path escapes the plugin, but
+ * keeps the locations when the paths merely do not exist.
+ */
+async function restrictToEntrySkills(
+  root: string,
+  locations: SkillLocations,
+  entry: JsonObject,
+): Promise<SkillLocations> {
+  if (!isMarketplaceRoot(entry.source) || entry.skills === undefined) {
+    return locations;
+  }
+  const specs = Array.isArray(entry.skills) ? entry.skills : [entry.skills];
+  const dirs = await entrySkillDirs(root, specs);
+  if (dirs.length === 0) {
+    const escapes = specs.some((path) =>
+      typeof path === "string" && insidePlugin(root, path) == null
+    );
+    return escapes ? { defaultDir: null, paths: [] } : locations;
+  }
+  const skillsDir = join(root, "skills");
+  const listsDefault = (path: string) => path === skillsDir || path === root;
+  return {
+    defaultDir: dirs.some(listsDefault) ? locations.defaultDir : null,
+    paths: dirs.filter((path) => !listsDefault(path)),
+  };
+}
+
+/**
+ * A marketplace entry's `skills` add to the manifest's locations.
+ * Without `plugin.json` the entry is the manifest, so its skills take the
+ * place of a root `SKILL.md` that would otherwise make the plugin one skill.
+ */
+async function withEntrySkills(
+  root: string,
+  locations: SkillLocations,
+  spec: unknown,
+  hasManifest: boolean,
+): Promise<SkillLocations> {
+  if (!spec) {
+    return locations;
+  }
+  const skillsDir = join(root, "skills");
+  const added = (await entrySkillDirs(root, spec)).filter((path) =>
+    path !== skillsDir
+  );
+  if (!hasManifest) {
+    return added.length > 0 ? { ...locations, paths: added } : locations;
+  }
+  return { ...locations, paths: [...new Set([...locations.paths, ...added])] };
+}
+
+async function skillsIn(
+  locations: SkillLocations,
+  word: SkillWord,
+): Promise<Item[]> {
+  const dirs = new Set([
+    ...(locations.defaultDir == null ? [] : [locations.defaultDir]),
+    ...locations.paths,
+  ]);
+  const groups = await Promise.all([...dirs].map((dir) => skillsAt(dir, word)));
+  return uniqueWords(groups.flat());
+}
+
+/**
+ * With `strict: false` an entry claims to be the whole manifest, so Claude
+ * Code refuses to load a plugin whose `plugin.json` exists when the entry
+ * declares any component, even one that adds no slash command.
+ */
+function conflictsWithManifest(entry: JsonObject): boolean {
+  if (entry.strict !== false) {
+    return false;
+  }
+  const experimental = isRecord(entry.experimental) ? entry.experimental : {};
+  return [
+    entry.commands,
+    entry.agents,
+    entry.skills,
+    entry.hooks,
+    entry.outputStyles,
+    entry.themes,
+    experimental.themes,
+  ].some(Boolean);
 }
 
 /**
@@ -189,24 +355,39 @@ async function pluginSkills(
  *
  * Words are namespaced by the `name` in `.claude-plugin/plugin.json`, or by
  * the entry name when the manifest leaves it out.
- * The manifest's `commands` and `skills` keys decide where they are read
- * from, as Claude Code's plugin manifest reference describes.
+ * The `commands` and `skills` keys of the manifest and of the plugin's
+ * marketplace entry decide where they are read from, as Claude Code's plugin
+ * manifest reference describes.
  *
  * @param installPath Absolute path to the plugin's installed copy.
  * @param id The install id, `<entry>@<marketplace>`.
+ * @param entry The plugin's entry in its marketplace's `marketplace.json`, if found.
  */
 export async function collectPluginContents(
   installPath: string,
   id: string,
+  entry: JsonObject = {},
 ): Promise<Item[]> {
   const root = resolve(installPath);
-  const manifest = await readManifest(root);
+  const found = await readManifest(root);
+  if (found != null && conflictsWithManifest(entry)) {
+    return [];
+  }
+  const manifest = found ?? {};
   const namespace = typeof manifest.name === "string" && manifest.name !== ""
     ? manifest.name
     : id.split("@")[0];
   const [commands, skills] = await Promise.all([
-    pluginCommands(root, manifest.commands, namespace),
-    pluginSkills(root, manifest.skills, namespace),
+    Promise.all([
+      manifestCommands(root, manifest.commands, namespace),
+      entryCommands(root, entry.commands, namespace),
+    ]).then((groups) => uniqueWords(groups.flat())),
+    manifestSkillLocations(root, manifest.skills)
+      .then((locations) => restrictToEntrySkills(root, locations, entry))
+      .then((locations) =>
+        withEntrySkills(root, locations, entry.skills, found != null)
+      )
+      .then((locations) => skillsIn(locations, pluginSkillWord(namespace))),
   ]);
   return [...commands, ...skills];
 }
