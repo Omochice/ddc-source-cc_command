@@ -27,7 +27,11 @@ async function write(path: string, text = ""): Promise<void> {
 }
 
 function described(description: string): string {
-  return `---\ndescription: ${description}\n---\n`;
+  return dedent`
+    ---
+    description: ${description}
+    ---
+  `;
 }
 
 async function writeManifest(root: string, manifest: unknown): Promise<void> {
@@ -99,7 +103,7 @@ describe("collectPluginContents", () => {
         await writeManifest(root, {
           commands: {
             status: { source: "./commands/status.md" },
-            about: { content: `${described("inline")}Explain this plugin.` },
+            about: { content: `${described("inline")}\nExplain this plugin.` },
             summary: {
               source: "./commands/summary.md",
               description: "from the manifest",
@@ -446,7 +450,11 @@ describe("collectPluginContents", () => {
       await withPlugin(async (root) => {
         await write(
           join(root, "skills", "review", "SKILL.md"),
-          "---\nname: fancy.check\n---\n",
+          dedent`
+            ---
+            name: fancy.check
+            ---
+          `,
         );
         expect(await wordsOf(root)).toEqual(["/tools:fancy.check"]);
       });
@@ -456,7 +464,11 @@ describe("collectPluginContents", () => {
       await withPlugin(async (root) => {
         await write(
           join(root, "skills", "review", "SKILL.md"),
-          "---\nname: tools:fancy\n---\n",
+          dedent`
+            ---
+            name: tools:fancy
+            ---
+          `,
         );
         expect(await wordsOf(root)).toEqual(["/tools:fancy"]);
       });
@@ -464,7 +476,14 @@ describe("collectPluginContents", () => {
 
     it("names a root SKILL.md", async () => {
       await withPlugin(async (root) => {
-        await write(join(root, "SKILL.md"), "---\nname: review\n---\n");
+        await write(
+          join(root, "SKILL.md"),
+          dedent`
+            ---
+            name: review
+            ---
+          `,
+        );
         expect(await wordsOf(root)).toEqual(["/tools:review"]);
       });
     });
@@ -473,7 +492,11 @@ describe("collectPluginContents", () => {
       await withPlugin(async (root) => {
         await write(
           join(root, "commands", "hello.md"),
-          "---\nname: other\n---\n",
+          dedent`
+            ---
+            name: other
+            ---
+          `,
         );
         expect(await wordsOf(root)).toEqual(["/tools:hello"]);
       });
