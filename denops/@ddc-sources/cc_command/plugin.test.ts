@@ -3,6 +3,7 @@ import { expect } from "jsr:@std/expect@1";
 import { join } from "jsr:@std/path@1";
 import { collectPlugins } from "./plugin.ts";
 import type { Session } from "./session.ts";
+import { createTempDir } from "./temp-dir.ts";
 
 function sessionAt(cwd: string, homeDir = ""): Session {
   return { cwd, homeDir, managedSettingsDir: null };
@@ -158,33 +159,38 @@ describe("collectPlugins", () => {
   });
 
   it("adds the commands its marketplace entry declares", async () => {
-    await withTempDir(async (configDir) => {
-      const installPath = await installPlugin(
-        configDir,
-        configDir,
-        "tools@mkt",
-      );
-      await Deno.mkdir(join(installPath, "extra"));
-      await Deno.writeTextFile(join(installPath, "extra", "ship.md"), "");
-      const marketplace = join(configDir, "mkt");
-      await writeJson(join(configDir, "plugins", "known_marketplaces.json"), {
+    await using configDir = await createTempDir();
+    const installPath = await installPlugin(
+      configDir.path,
+      configDir.path,
+      "tools@mkt",
+    );
+    await Deno.mkdir(join(installPath, "extra"));
+    await Deno.writeTextFile(join(installPath, "extra", "ship.md"), "");
+    const marketplace = join(configDir.path, "mkt");
+    await writeJson(
+      join(configDir.path, "plugins", "known_marketplaces.json"),
+      {
         mkt: { installLocation: marketplace },
-      });
-      await writeJson(join(marketplace, ".claude-plugin", "marketplace.json"), {
-        name: "mkt",
-        plugins: [{ name: "tools", source: "./tools", commands: "./extra" }],
-      });
-      await writeJson(join(configDir, "settings.json"), {
-        enabledPlugins: { "tools@mkt": true },
-      });
-      const items = await collectPlugins(configDir, sessionAt(configDir));
-      expect(items.map((i) => i.word).sort()).toEqual([
-        "/tools:hello",
-        "/tools:lint",
-        "/tools:ship",
-        "/tools:sub:deep",
-      ]);
+      },
+    );
+    await writeJson(join(marketplace, ".claude-plugin", "marketplace.json"), {
+      name: "mkt",
+      plugins: [{ name: "tools", source: "./tools", commands: "./extra" }],
     });
+    await writeJson(join(configDir.path, "settings.json"), {
+      enabledPlugins: { "tools@mkt": true },
+    });
+    const items = await collectPlugins(
+      configDir.path,
+      sessionAt(configDir.path),
+    );
+    expect(items.map((i) => i.word).sort()).toEqual([
+      "/tools:hello",
+      "/tools:lint",
+      "/tools:ship",
+      "/tools:sub:deep",
+    ]);
   });
 
   describe("install scope", () => {

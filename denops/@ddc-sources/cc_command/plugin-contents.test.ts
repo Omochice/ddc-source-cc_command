@@ -5,18 +5,20 @@ import { dirname, join } from "jsr:@std/path@1";
 import type { Item } from "jsr:@shougo/ddc-vim@10.3.0/types";
 import { collectPluginContents } from "./plugin-contents.ts";
 import type { JsonObject } from "./json.ts";
+import { createTempDir } from "./temp-dir.ts";
+
+async function createPlugin(): Promise<AsyncDisposable & { root: string }> {
+  const tmp = await createTempDir();
+  const root = join(tmp.path, "cache", "mkt", "tools", "1.2.0");
+  await Deno.mkdir(root, { recursive: true });
+  return { root, [Symbol.asyncDispose]: () => tmp[Symbol.asyncDispose]() };
+}
 
 async function withPlugin(
   fn: (root: string) => Promise<void>,
 ): Promise<void> {
-  const tmp = await Deno.makeTempDir();
-  try {
-    const root = join(tmp, "cache", "mkt", "tools", "1.2.0");
-    await Deno.mkdir(root, { recursive: true });
-    await fn(root);
-  } finally {
-    await Deno.remove(tmp, { recursive: true });
-  }
+  await using plugin = await createPlugin();
+  await fn(plugin.root);
 }
 
 async function write(path: string, text = ""): Promise<void> {
@@ -144,57 +146,57 @@ describe("collectPluginContents", () => {
 
   describe("marketplace entry commands", () => {
     it("adds to the default commands directory", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "commands", "hello.md"));
-        await write(join(root, "extra", "deploy.md"));
-        expect(await wordsOf(root, { commands: "./extra" })).toEqual([
-          "/tools:deploy",
-          "/tools:hello",
-        ]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "commands", "hello.md"));
+      await write(join(root, "extra", "deploy.md"));
+      expect(await wordsOf(root, { commands: "./extra" })).toEqual([
+        "/tools:deploy",
+        "/tools:hello",
+      ]);
     });
 
     it("adds to the commands the manifest declares", async () => {
-      await withPlugin(async (root) => {
-        await writeManifest(root, { commands: ["./custom/"] });
-        await write(join(root, "commands", "default.md"));
-        await write(join(root, "custom", "ship.md"));
-        await write(join(root, "extra.md"));
-        expect(await wordsOf(root, { commands: ["./extra.md"] })).toEqual([
-          "/tools:extra",
-          "/tools:ship",
-        ]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await writeManifest(root, { commands: ["./custom/"] });
+      await write(join(root, "commands", "default.md"));
+      await write(join(root, "custom", "ship.md"));
+      await write(join(root, "extra.md"));
+      expect(await wordsOf(root, { commands: ["./extra.md"] })).toEqual([
+        "/tools:extra",
+        "/tools:ship",
+      ]);
     });
 
     it("loads only the source entries of an object map", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "cmds", "status.md"), described("on file"));
-        const items = await collectPluginContents(root, "tools@mkt", {
-          commands: {
-            status: { source: "./cmds/status.md" },
-            about: { content: `${described("inline")}Explain.` },
-          },
-        });
-        expect(items).toEqual([{ word: "/tools:status", info: "on file" }]);
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "cmds", "status.md"), described("on file"));
+      const items = await collectPluginContents(root, "tools@mkt", {
+        commands: {
+          status: { source: "./cmds/status.md" },
+          about: { content: `${described("inline")}Explain.` },
+        },
       });
+      expect(items).toEqual([{ word: "/tools:status", info: "on file" }]);
     });
 
     it("does not repeat a command the default scan already found", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "commands", "hello.md"));
-        expect(await wordsOf(root, { commands: "./commands/" })).toEqual([
-          "/tools:hello",
-        ]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "commands", "hello.md"));
+      expect(await wordsOf(root, { commands: "./commands/" })).toEqual([
+        "/tools:hello",
+      ]);
     });
 
     it("ignores paths that escape the plugin directory", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "..", "outside.md"));
-        expect(await wordsOf(root, { commands: "../outside.md" }))
-          .toEqual([]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "..", "outside.md"));
+      expect(await wordsOf(root, { commands: "../outside.md" }))
+        .toEqual([]);
     });
   });
 
@@ -219,12 +221,12 @@ describe("collectPluginContents", () => {
     });
 
     it("does not repeat a skill reached through two locations", async () => {
-      await withPlugin(async (root) => {
-        await writeManifest(root, { skills: "./skills/a" });
-        await write(join(root, "skills", "a", "SKILL.md"));
-        await write(join(root, "skills", "b", "SKILL.md"));
-        expect(await wordsOf(root)).toEqual(["/tools:a", "/tools:b"]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await writeManifest(root, { skills: "./skills/a" });
+      await write(join(root, "skills", "a", "SKILL.md"));
+      await write(join(root, "skills", "b", "SKILL.md"));
+      expect(await wordsOf(root)).toEqual(["/tools:a", "/tools:b"]);
     });
 
     it("ignores skill paths that escape the plugin directory", async () => {
@@ -295,147 +297,147 @@ describe("collectPluginContents", () => {
     }
 
     it("adds declared skill directories to the default one", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "skills", "lint", "SKILL.md"));
-        await write(join(root, "extra", "format", "SKILL.md"));
-        expect(await wordsOf(root, { skills: ["./extra"] })).toEqual([
-          "/tools:format",
-          "/tools:lint",
-        ]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "skills", "lint", "SKILL.md"));
+      await write(join(root, "extra", "format", "SKILL.md"));
+      expect(await wordsOf(root, { skills: ["./extra"] })).toEqual([
+        "/tools:format",
+        "/tools:lint",
+      ]);
     });
 
     it("adds to the skills the manifest declares", async () => {
-      await withPlugin(async (root) => {
-        await writeManifest(root, { skills: "./more" });
-        await write(join(root, "skills", "lint", "SKILL.md"));
-        await write(join(root, "more", "check", "SKILL.md"));
-        await write(join(root, "extra", "format", "SKILL.md"));
-        expect(await wordsOf(root, { skills: "./extra" })).toEqual([
-          "/tools:check",
-          "/tools:format",
-          "/tools:lint",
-        ]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await writeManifest(root, { skills: "./more" });
+      await write(join(root, "skills", "lint", "SKILL.md"));
+      await write(join(root, "more", "check", "SKILL.md"));
+      await write(join(root, "extra", "format", "SKILL.md"));
+      expect(await wordsOf(root, { skills: "./extra" })).toEqual([
+        "/tools:check",
+        "/tools:format",
+        "/tools:lint",
+      ]);
     });
 
     it("ignores paths that are missing, files, or outside the plugin", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "skills", "lint", "SKILL.md"));
-        await write(join(root, "file", "SKILL.md"));
-        await write(join(root, "..", "elsewhere", "x", "SKILL.md"));
-        expect(
-          await wordsOf(root, {
-            skills: ["./missing", "./file/SKILL.md", "../elsewhere"],
-          }),
-        ).toEqual(["/tools:lint"]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "skills", "lint", "SKILL.md"));
+      await write(join(root, "file", "SKILL.md"));
+      await write(join(root, "..", "elsewhere", "x", "SKILL.md"));
+      expect(
+        await wordsOf(root, {
+          skills: ["./missing", "./file/SKILL.md", "../elsewhere"],
+        }),
+      ).toEqual(["/tools:lint"]);
     });
 
     describe("when the plugin is the marketplace root", () => {
       it("loads only the listed subdirectories", async () => {
-        await withPlugin(async (root) => {
-          await write(join(root, "skills", "a", "SKILL.md"));
-          await write(join(root, "skills", "b", "SKILL.md"));
-          expect(
-            await wordsOf(root, { source: "./", skills: ["./skills/a"] }),
-          ).toEqual(["/tools:a"]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await write(join(root, "skills", "a", "SKILL.md"));
+        await write(join(root, "skills", "b", "SKILL.md"));
+        expect(
+          await wordsOf(root, { source: "./", skills: ["./skills/a"] }),
+        ).toEqual(["/tools:a"]);
       });
 
       it("drops the skills the manifest declares", async () => {
-        await withPlugin(async (root) => {
-          await writeManifest(root, { skills: "./more" });
-          await write(join(root, "more", "check", "SKILL.md"));
-          await write(join(root, "extra", "format", "SKILL.md"));
-          expect(await wordsOf(root, { source: ".", skills: "./extra" }))
-            .toEqual(["/tools:format"]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await writeManifest(root, { skills: "./more" });
+        await write(join(root, "more", "check", "SKILL.md"));
+        await write(join(root, "extra", "format", "SKILL.md"));
+        expect(await wordsOf(root, { source: ".", skills: "./extra" }))
+          .toEqual(["/tools:format"]);
       });
 
       it("keeps the default directory when it is listed", async () => {
-        await withPlugin(async (root) => {
-          await write(join(root, "skills", "lint", "SKILL.md"));
-          await write(join(root, "extra", "format", "SKILL.md"));
-          expect(
-            await wordsOf(root, {
-              source: "./",
-              skills: ["./skills/", "./extra"],
-            }),
-          ).toEqual(["/tools:format", "/tools:lint"]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        await write(join(root, "extra", "format", "SKILL.md"));
+        expect(
+          await wordsOf(root, {
+            source: "./",
+            skills: ["./skills/", "./extra"],
+          }),
+        ).toEqual(["/tools:format", "/tools:lint"]);
       });
 
       it("loads none when every listed path escapes the plugin", async () => {
-        await withPlugin(async (root) => {
-          await write(join(root, "skills", "lint", "SKILL.md"));
-          expect(await wordsOf(root, { source: "./", skills: ["../x"] }))
-            .toEqual([]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        expect(await wordsOf(root, { source: "./", skills: ["../x"] }))
+          .toEqual([]);
       });
 
       it("changes nothing when the listed paths are missing", async () => {
-        await withPlugin(async (root) => {
-          await write(join(root, "skills", "lint", "SKILL.md"));
-          expect(
-            await wordsOf(root, { source: "./", skills: ["./missing"] }),
-          ).toEqual(["/tools:lint"]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await write(join(root, "skills", "lint", "SKILL.md"));
+        expect(
+          await wordsOf(root, { source: "./", skills: ["./missing"] }),
+        ).toEqual(["/tools:lint"]);
       });
     });
 
     describe("with a SKILL.md at the plugin root", () => {
       it("keeps it when plugin.json is present", async () => {
-        await withPlugin(async (root) => {
-          await writeManifest(root, {});
-          await write(join(root, "SKILL.md"));
-          await write(join(root, "extra", "format", "SKILL.md"));
-          expect(await wordsOf(root, { skills: "./extra" })).toEqual([
-            "/tools:1-2-0",
-            "/tools:format",
-          ]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await writeManifest(root, {});
+        await write(join(root, "SKILL.md"));
+        await write(join(root, "extra", "format", "SKILL.md"));
+        expect(await wordsOf(root, { skills: "./extra" })).toEqual([
+          "/tools:1-2-0",
+          "/tools:format",
+        ]);
       });
 
       it("drops it when the entry stands in for plugin.json", async () => {
-        await withPlugin(async (root) => {
-          await write(join(root, "SKILL.md"));
-          await write(join(root, "extra", "format", "SKILL.md"));
-          expect(await wordsOf(root, { skills: "./extra" })).toEqual([
-            "/tools:format",
-          ]);
-        });
+        await using plugin = await createPlugin();
+        const { root } = plugin;
+        await write(join(root, "SKILL.md"));
+        await write(join(root, "extra", "format", "SKILL.md"));
+        expect(await wordsOf(root, { skills: "./extra" })).toEqual([
+          "/tools:format",
+        ]);
       });
     });
   });
 
   describe("marketplace entry with strict set to false", () => {
     it("offers nothing when it declares components beside plugin.json", async () => {
-      await withPlugin(async (root) => {
-        await writeManifest(root, {});
-        await write(join(root, "commands", "hello.md"));
-        await write(join(root, "skills", "lint", "SKILL.md"));
-        expect(await wordsOf(root, { strict: false, agents: "./agents" }))
-          .toEqual([]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await writeManifest(root, {});
+      await write(join(root, "commands", "hello.md"));
+      await write(join(root, "skills", "lint", "SKILL.md"));
+      expect(await wordsOf(root, { strict: false, agents: "./agents" }))
+        .toEqual([]);
     });
 
     it("leaves plugin.json in charge when it declares no components", async () => {
-      await withPlugin(async (root) => {
-        await writeManifest(root, {});
-        await write(join(root, "commands", "hello.md"));
-        expect(await wordsOf(root, { strict: false, description: "tools" }))
-          .toEqual(["/tools:hello"]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await writeManifest(root, {});
+      await write(join(root, "commands", "hello.md"));
+      expect(await wordsOf(root, { strict: false, description: "tools" }))
+        .toEqual(["/tools:hello"]);
     });
 
     it("serves as the manifest without plugin.json", async () => {
-      await withPlugin(async (root) => {
-        await write(join(root, "commands", "hello.md"));
-        await write(join(root, "extra", "ship.md"));
-        expect(await wordsOf(root, { strict: false, commands: "./extra" }))
-          .toEqual(["/tools:hello", "/tools:ship"]);
-      });
+      await using plugin = await createPlugin();
+      const { root } = plugin;
+      await write(join(root, "commands", "hello.md"));
+      await write(join(root, "extra", "ship.md"));
+      expect(await wordsOf(root, { strict: false, commands: "./extra" }))
+        .toEqual(["/tools:hello", "/tools:ship"]);
     });
   });
 
