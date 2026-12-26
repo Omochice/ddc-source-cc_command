@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0](https://github.com/Omochice/ddc-source-cc_command/compare/v1.0.3...v1.1.0) (2026-12-26)
+
+
+### Features
+
+* complete commands and skills of installed plugins ([#68](https://github.com/Omochice/ddc-source-cc_command/issues/68)) ([487c77b](https://github.com/Omochice/ddc-source-cc_command/commit/487c77bb8234269326acd80128ca0a279088ab7f))
+
+
+### Bug Fixes
+
+* complete project skills from every parent directory ([#83](https://github.com/Omochice/ddc-source-cc_command/issues/83)) ([125acde](https://github.com/Omochice/ddc-source-cc_command/commit/125acde87a7247a38918c2265d74dd4432c65ef9))
+* complete skills and commands from marketplace entries ([#84](https://github.com/Omochice/ddc-source-cc_command/issues/84)) ([d83db69](https://github.com/Omochice/ddc-source-cc_command/commit/d83db697f16dbc7b2d34b6343de02e0694b8f31f))
+* hide skills and commands that users cannot invoke ([#82](https://github.com/Omochice/ddc-source-cc_command/issues/82)) ([464d4b0](https://github.com/Omochice/ddc-source-cc_command/commit/464d4b0cf8d983ecc85367c77fee9d72b1c9844a))
+
 ## [1.0.3](https://github.com/Omochice/ddc-source-cc_command/compare/v1.0.2...v1.0.3) (2026-11-14)
 
 
