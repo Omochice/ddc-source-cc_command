@@ -1,4 +1,5 @@
 import { describe, it } from "jsr:@std/testing@1/bdd";
+import { dedent } from "jsr:@std/text@1.1.0/unstable-dedent";
 import { expect } from "jsr:@std/expect@1";
 import { join } from "jsr:@std/path@1";
 import { collectPlugins } from "./plugin.ts";
@@ -33,12 +34,20 @@ async function installPlugin(
   await Deno.mkdir(join(installPath, "skills", "lint"), { recursive: true });
   await Deno.writeTextFile(
     join(installPath, "commands", "hello.md"),
-    "---\ndescription: say hello\n---\n",
+    dedent`
+      ---
+      description: say hello
+      ---
+    `,
   );
   await Deno.writeTextFile(join(installPath, "commands", "sub", "deep.md"), "");
   await Deno.writeTextFile(
     join(installPath, "skills", "lint", "SKILL.md"),
-    "---\ndescription: lint it\n---\n",
+    dedent`
+      ---
+      description: lint it
+      ---
+    `,
   );
   if (options.name != null) {
     await writeJson(join(installPath, ".claude-plugin", "plugin.json"), {

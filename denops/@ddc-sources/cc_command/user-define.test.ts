@@ -42,7 +42,11 @@ async function writeCommand(
   await Deno.mkdir(cmds, { recursive: true });
   await Deno.writeTextFile(
     join(cmds, `${name}.md`),
-    `---\ndescription: ${description}\n---\n`,
+    dedent`
+      ---
+      description: ${description}
+      ---
+    `,
   );
 }
 
@@ -69,7 +73,12 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(commandsDir, { recursive: true });
         await Deno.writeTextFile(
           join(commandsDir, "foo.md"),
-          "---\ndescription: Do the foo thing\n---\nbody\n",
+          dedent`
+            ---
+            description: Do the foo thing
+            ---
+            body
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -84,7 +93,13 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(skillDir, { recursive: true });
         await Deno.writeTextFile(
           join(skillDir, "SKILL.md"),
-          "---\nname: foo\ndescription: Do the foo skill\n---\nbody\n",
+          dedent`
+            ---
+            name: foo
+            description: Do the foo skill
+            ---
+            body
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -101,7 +116,12 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(skillDir, { recursive: true });
         await Deno.writeTextFile(
           join(skillDir, "SKILL.md"),
-          "---\nname: misleading-name\ndescription: d\n---\n",
+          dedent`
+            ---
+            name: misleading-name
+            description: d
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -116,7 +136,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(skillDir, { recursive: true });
         await Deno.writeTextFile(
           join(skillDir, "SKILL.md"),
-          '---\nname: "  "\n---\n',
+          dedent`
+            ---
+            name: "  "
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -131,7 +155,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(commandsDir, { recursive: true });
         await Deno.writeTextFile(
           join(commandsDir, "foo.md"),
-          "---\nname: bar\n---\n",
+          dedent`
+            ---
+            name: bar
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -148,11 +176,19 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(sk, { recursive: true });
         await Deno.writeTextFile(
           join(cmds, "foo.md"),
-          "---\ndescription: c\n---\n",
+          dedent`
+            ---
+            description: c
+            ---
+          `,
         );
         await Deno.writeTextFile(
           join(sk, "SKILL.md"),
-          "---\ndescription: s\n---\n",
+          dedent`
+            ---
+            description: s
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -235,7 +271,14 @@ describe("collectCommandsAndSkills", () => {
       await withTempConfigDir(async (configDir) => {
         const dir = join(configDir, "commands");
         await Deno.mkdir(dir, { recursive: true });
-        await Deno.writeTextFile(join(dir, "foo.md"), "---\nname: foo\n---\n");
+        await Deno.writeTextFile(
+          join(dir, "foo.md"),
+          dedent`
+            ---
+            name: foo
+            ---
+          `,
+        );
 
         const items = await collectCommandsAndSkills(configDir);
 
@@ -251,7 +294,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(nested, { recursive: true });
         await Deno.writeTextFile(
           join(nested, "deploy.md"),
-          "---\ndescription: Deploy the team service\n---\n",
+          dedent`
+            ---
+            description: Deploy the team service
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -268,7 +315,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(nested, { recursive: true });
         await Deno.writeTextFile(
           join(nested, "c.md"),
-          "---\ndescription: deep\n---\n",
+          dedent`
+            ---
+            description: deep
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -290,7 +341,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(real, { recursive: true });
         await Deno.writeTextFile(
           join(real, "SKILL.md"),
-          "---\ndescription: real skill\n---\n",
+          dedent`
+            ---
+            description: real skill
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -307,7 +362,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(join(skillDir, "references"), { recursive: true });
         await Deno.writeTextFile(
           join(skillDir, "SKILL.md"),
-          "---\ndescription: d\n---\n",
+          dedent`
+            ---
+            description: d
+            ---
+          `,
         );
         await Deno.writeTextFile(
           join(skillDir, "references", "notes.md"),
@@ -328,14 +387,13 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(dir, { recursive: true });
         await Deno.writeTextFile(
           join(dir, "foo.md"),
-          [
-            "---",
-            "description: Validate implementation",
-            "allowed-tools: Bash, Glob, Grep, Read, LS",
-            "argument-hint: [feature-name] [task-numbers]",
-            "---",
-            "",
-          ].join("\n"),
+          dedent`
+            ---
+            description: Validate implementation
+            allowed-tools: Bash, Glob, Grep, Read, LS
+            argument-hint: [feature-name] [task-numbers]
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -352,23 +410,39 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(join(cmds, ".hidden"), { recursive: true });
         await Deno.writeTextFile(
           join(cmds, ".hidden", "secret.md"),
-          "---\ndescription: x\n---\n",
+          dedent`
+            ---
+            description: x
+            ---
+          `,
         );
         await Deno.writeTextFile(join(cmds, ".DS_Store"), "noise");
         await Deno.writeTextFile(
           join(cmds, ".dotfile.md"),
-          "---\ndescription: x\n---\n",
+          dedent`
+            ---
+            description: x
+            ---
+          `,
         );
         await Deno.writeTextFile(
           join(cmds, "visible.md"),
-          "---\ndescription: v\n---\n",
+          dedent`
+            ---
+            description: v
+            ---
+          `,
         );
 
         const skills = join(configDir, "skills");
         await Deno.mkdir(join(skills, ".hidden-skill"), { recursive: true });
         await Deno.writeTextFile(
           join(skills, ".hidden-skill", "SKILL.md"),
-          "---\ndescription: hidden\n---\n",
+          dedent`
+            ---
+            description: hidden
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -387,7 +461,11 @@ describe("collectCommandsAndSkills", () => {
         );
         await Deno.writeTextFile(
           join(cmds, "ok.md"),
-          "---\ndescription: ok\n---\n",
+          dedent`
+            ---
+            description: ok
+            ---
+          `,
         );
 
         const items = await collectCommandsAndSkills(configDir);
@@ -403,12 +481,20 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(blocked, { recursive: true });
         await Deno.writeTextFile(
           join(blocked, "secret.md"),
-          "---\ndescription: secret\n---\n",
+          dedent`
+            ---
+            description: secret
+            ---
+          `,
         );
         await Deno.chmod(blocked, 0o000);
         await Deno.writeTextFile(
           join(cmds, "ok.md"),
-          "---\ndescription: ok\n---\n",
+          dedent`
+            ---
+            description: ok
+            ---
+          `,
         );
 
         try {
@@ -427,12 +513,20 @@ describe("collectCommandsAndSkills", () => {
         const blocked = join(cmds, "blocked.md");
         await Deno.writeTextFile(
           blocked,
-          "---\ndescription: secret\n---\n",
+          dedent`
+            ---
+            description: secret
+            ---
+          `,
         );
         await Deno.chmod(blocked, 0o000);
         await Deno.writeTextFile(
           join(cmds, "ok.md"),
-          "---\ndescription: ok\n---\n",
+          dedent`
+            ---
+            description: ok
+            ---
+          `,
         );
 
         try {
@@ -462,7 +556,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(join(configDir, "elsewhere"), { recursive: true });
         await Deno.writeTextFile(
           target,
-          "---\ndescription: linked\n---\n",
+          dedent`
+            ---
+            description: linked
+            ---
+          `,
         );
         await Deno.symlink(target, join(cmds, "linked.md"));
 
@@ -480,7 +578,11 @@ describe("collectCommandsAndSkills", () => {
         await Deno.mkdir(target, { recursive: true });
         await Deno.writeTextFile(
           join(target, "SKILL.md"),
-          "---\ndescription: linked skill\n---\n",
+          dedent`
+            ---
+            description: linked skill
+            ---
+          `,
         );
         await Deno.symlink(target, join(skills, "linked-skill"));
 
