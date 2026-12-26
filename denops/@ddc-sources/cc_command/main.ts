@@ -13,10 +13,8 @@ import { builtins } from "./builtin.ts";
 import { findSlashCommandStart } from "./complete-position.ts";
 import { defaultManagedSettingsDir } from "./enabled-plugins.ts";
 import { collectPlugins } from "./plugin.ts";
-import {
-  collectCommandsAndSkills,
-  findProjectClaudeDir,
-} from "./user-define.ts";
+import { collectProjectCommandsAndSkills } from "./project.ts";
+import { collectCommandsAndSkills } from "./user-define.ts";
 
 type Params = Record<string, never>;
 
@@ -24,9 +22,9 @@ type Params = Record<string, never>;
  * ddc.vim source that provides Claude Code slash command completion.
  *
  * Gathers built-in commands together with user-defined commands and skills
- * found under the global Claude config directory and the nearest project-local
- * `.claude` directory, plus namespaced commands and skills of enabled plugins
- * installed through Claude Code.
+ * found under the global Claude config directory and the project-local
+ * `.claude` directories that apply to the current directory, plus namespaced
+ * commands and skills of enabled plugins installed through Claude Code.
  */
 export class Source extends BaseSource<Params> {
   #home: string;
@@ -65,9 +63,6 @@ export class Source extends BaseSource<Params> {
     completeStr: string;
   }): Promise<Item[]> {
     const cwd = await getcwd(denops);
-    const projectClaudeDir = this.#home
-      ? await findProjectClaudeDir(cwd, this.#home)
-      : null;
     const tasks: Promise<Item[]>[] = [];
     if (this.#configDir) {
       tasks.push(
@@ -79,8 +74,8 @@ export class Source extends BaseSource<Params> {
         }),
       );
     }
-    if (projectClaudeDir != null) {
-      tasks.push(collectCommandsAndSkills(projectClaudeDir));
+    if (this.#home) {
+      tasks.push(collectProjectCommandsAndSkills(cwd, this.#home));
     }
     const results = await Promise.all(tasks);
     return [...builtins, ...results.flat()];

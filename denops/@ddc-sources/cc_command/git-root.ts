@@ -15,9 +15,19 @@ export async function canonicalPath(path: string): Promise<string> {
 }
 
 /**
+ * The git checkout holding a directory, together with the main checkout it
+ * shares its repository with.
+ */
+export type Checkout = {
+  /** Canonical root of the checkout itself, which for a linked worktree is the worktree's root. */
+  root: string;
+  /** Canonical root of the main checkout, equal to `root` unless `root` is a linked worktree. */
+  main: string;
+};
+
+/**
  * Finds the root of the git checkout that contains `dir`.
  *
- * The root is the nearest ancestor holding a `.git` directory or file.
  * A linked worktree resolves to its main checkout, as Claude Code does when
  * it matches project-scoped installs and places `settings.local.json`.
  *
@@ -25,15 +35,30 @@ export async function canonicalPath(path: string): Promise<string> {
  * @returns The canonical root, or `null` outside a repository.
  */
 export async function findGitRoot(dir: string): Promise<string | null> {
+  return (await findCheckout(dir))?.main ?? null;
+}
+
+/**
+ * Finds the git checkout that contains `dir`.
+ *
+ * The checkout's root is the nearest ancestor holding a `.git` directory or
+ * file.
+ *
+ * @param dir Directory to start from.
+ * @returns The checkout, or `null` outside a repository.
+ */
+export async function findCheckout(dir: string): Promise<Checkout | null> {
   let current = await canonicalPath(dir);
   while (true) {
     const dotGit = join(current, ".git");
     const kind = await statKind(dotGit);
     if (kind === "directory") {
-      return await canonicalPath(current);
+      const root = await canonicalPath(current);
+      return { root, main: root };
     }
     if (kind === "file") {
-      return (await mainCheckoutOf(dotGit)) ?? await canonicalPath(current);
+      const root = await canonicalPath(current);
+      return { root, main: (await mainCheckoutOf(dotGit)) ?? root };
     }
     const parent = dirname(current);
     if (parent === current) {
