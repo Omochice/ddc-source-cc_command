@@ -1,10 +1,10 @@
 name: Check codes
 
 on:
-  push: null
-  pull_request:
+  push:
     branches:
       - main
+  pull_request: null
   workflow_dispatch: null
 
 jobs:
