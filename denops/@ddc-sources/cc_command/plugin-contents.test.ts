@@ -1,4 +1,5 @@
 import { describe, it } from "jsr:@std/testing@1/bdd";
+import { dedent } from "jsr:@std/text@1.1.0/unstable-dedent";
 import { expect } from "jsr:@std/expect@1";
 import { dirname, join } from "jsr:@std/path@1";
 import type { Item } from "jsr:@shougo/ddc-vim@10.3.0/types";
@@ -177,7 +178,11 @@ describe("collectPluginContents", () => {
   });
 
   describe("user-invocable: false", () => {
-    const hidden = "---\nuser-invocable: false\n---\n";
+    const hidden = dedent`
+      ---
+      user-invocable: false
+      ---
+    `;
 
     it("omits a hidden command, skill and root skill", async () => {
       await withPlugin(async (root) => {

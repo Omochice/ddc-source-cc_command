@@ -1,4 +1,5 @@
 import { describe, it } from "jsr:@std/testing@1.0.21/bdd";
+import { dedent } from "jsr:@std/text@1.1.0/unstable-dedent";
 import { expect } from "jsr:@std/expect@1.0.20";
 import { parseFrontmatter } from "./mod.ts";
 
@@ -189,28 +190,50 @@ describe("parseFrontmatter userInvocable", () => {
   });
 
   it("is true when the field is not declared", () => {
-    expect(parseFrontmatter("---\nname: foo\n---\n").userInvocable).toBe(true);
+    const text = dedent`
+      ---
+      name: foo
+      ---
+    `;
+    expect(parseFrontmatter(text).userInvocable).toBe(true);
   });
 
   it("is true when set to true", () => {
-    const text = "---\nuser-invocable: true\n---\n";
+    const text = dedent`
+      ---
+      user-invocable: true
+      ---
+    `;
     expect(parseFrontmatter(text).userInvocable).toBe(true);
   });
 
   for (const value of ["false", "False", "no", "NO", "off", "0", '"false"']) {
     it(`is false when set to ${value}`, () => {
-      const text = `---\nuser-invocable: ${value}\n---\n`;
+      const text = dedent`
+        ---
+        user-invocable: ${value}
+        ---
+      `;
       expect(parseFrontmatter(text).userInvocable).toBe(false);
     });
   }
 
   it("is true for an unrecognized value", () => {
-    const text = "---\nuser-invocable: maybe\n---\n";
+    const text = dedent`
+      ---
+      user-invocable: maybe
+      ---
+    `;
     expect(parseFrontmatter(text).userInvocable).toBe(true);
   });
 
   it("is false even when a sibling line breaks the YAML parser", () => {
-    const text = "---\nargument-hint: [a] [b]\nuser-invocable: false\n---\n";
+    const text = dedent`
+      ---
+      argument-hint: [a] [b]
+      user-invocable: false
+      ---
+    `;
     expect(parseFrontmatter(text).userInvocable).toBe(false);
   });
 });
